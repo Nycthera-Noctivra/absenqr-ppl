@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Guru;
+use App\Models\Kelas;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,6 +13,19 @@ use Illuminate\Support\Facades\Hash;
 
 class GuruController extends Controller
 {
+    /**
+     * Satu guru hanya menjadi wali untuk satu kelas.
+     * Menetapkan kelas baru otomatis melepas penugasan wali sebelumnya.
+     */
+    private function syncWaliKelas(Guru $guru, mixed $kelasId): void
+    {
+        Kelas::where('wali_kelas_id', $guru->id)->update(['wali_kelas_id' => null]);
+
+        if ($kelasId) {
+            Kelas::whereKey($kelasId)->update(['wali_kelas_id' => $guru->id]);
+        }
+    }
+
     public function index(): JsonResponse
     {
         $data = Guru::with(['user', 'kelasWali', 'kelasDiampu'])->get();
@@ -31,6 +45,7 @@ class GuruController extends Controller
             'nip'           => ['nullable', 'string', 'max:30', 'unique:gurus,nip'],
             'kelas_diampu'  => ['nullable', 'array'],
             'kelas_diampu.*'=> ['exists:kelas,id'],
+            'wali_kelas_id' => ['nullable', 'exists:kelas,id'],
         ]);
 
         $guru = DB::transaction(function () use ($validated) {
@@ -52,6 +67,10 @@ class GuruController extends Controller
 
             if (! empty($validated['kelas_diampu'])) {
                 $guru->kelasDiampu()->sync($validated['kelas_diampu']);
+            }
+
+            if (! empty($validated['wali_kelas_id'])) {
+                $this->syncWaliKelas($guru, $validated['wali_kelas_id']);
             }
 
             return $guru;
@@ -81,6 +100,7 @@ class GuruController extends Controller
             'nip'           => ['nullable', 'string', 'max:30', 'unique:gurus,nip,' . $guru->id],
             'kelas_diampu'  => ['nullable', 'array'],
             'kelas_diampu.*'=> ['exists:kelas,id'],
+            'wali_kelas_id' => ['nullable', 'exists:kelas,id'],
         ]);
 
         DB::transaction(function () use ($validated, $guru) {
@@ -98,6 +118,10 @@ class GuruController extends Controller
 
             if (array_key_exists('kelas_diampu', $validated)) {
                 $guru->kelasDiampu()->sync($validated['kelas_diampu'] ?? []);
+            }
+
+            if (array_key_exists('wali_kelas_id', $validated)) {
+                $this->syncWaliKelas($guru, $validated['wali_kelas_id']);
             }
         });
 

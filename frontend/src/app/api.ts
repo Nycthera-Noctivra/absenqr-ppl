@@ -12,6 +12,12 @@ export type ApiUser = {
   no_whatsapp: string | null;
   jenis_kelamin: "L" | "P" | null;
   status: string;
+  guru?: {
+    id: number;
+    nip?: string | null;
+    kelas_wali?: ApiKelas[];
+    kelas_diampu?: ApiKelas[];
+  } | null;
 };
 
 export type ApiTahunAjaran = {
@@ -57,7 +63,11 @@ export type ApiSiswa = {
   whatsapp_wali: string;
   status: string;
   kelas?: ApiKelas;
-  kartu_qr?: { kode_qr: string } | null;
+  kartu_qr?: {
+  kode_qr: string;
+  qr_token?: string | null;
+  qr_active?: boolean;
+  } | null;
 };
 
 export class ApiError extends Error {

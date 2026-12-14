@@ -6,17 +6,21 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import QRCode from "qrcode";
+import { Html5Qrcode } from "html5-qrcode";
 import {
   api,
   apiList,
+  ApiError,
   errorMessage,
   type ApiGuru,
   type ApiKelas,
   type ApiSiswa,
   type ApiTahunAjaran,
+  type ApiUser,
 } from "./api";
 
 type Role = "operator" | "guru" | null;
@@ -275,8 +279,13 @@ function AppRoot() {
   }, [role]);
   const setRole = (next: Role) => {
     setRoleState(next);
-    if (next) sessionStorage.setItem("role", next);
-    else sessionStorage.removeItem("role");
+    if (next) {
+      sessionStorage.setItem("role", next);
+    } else {
+      sessionStorage.removeItem("role");
+      sessionStorage.removeItem("token");
+      sessionStorage.removeItem("userName");
+    }
   };
   const toast = (title: string, body = "Perubahan berhasil disimpan.") => {
     setToastData({ title, body });
@@ -414,6 +423,7 @@ function AuthPage() {
       }
 
       sessionStorage.setItem("token", data.token);
+      sessionStorage.setItem("userName", data.user.name || "");
       setRole(data.user.role);
       navigate(data.user.role === "operator" ? "/operator/dashboard" : "/guru/dashboard");
     } catch {
@@ -719,7 +729,7 @@ function Shell({ role, children }: { role: "operator" | "guru"; children: ReactN
           <b>{academic.year}</b>
           <small>Semester {academic.semester.toLowerCase()}</small>
         </div>
-        {role === "guru" && <Notice>Akses terbatas pada kelas yang Anda ampu.</Notice>}
+        {role === "guru" && <Notice>Akses terbatas pada kelas wali Anda.</Notice>}
         <div className="sidebar-help">
           Butuh bantuan?
           <br />
@@ -735,13 +745,20 @@ function Shell({ role, children }: { role: "operator" | "guru"; children: ReactN
           <div className="userbox">
             <Icon name="bell" />
             <button className="user-button" onClick={() => setOpen(!open)}>
-              <span className="avatar">{role === "operator" ? "RW" : "BS"}</span>
-              <span>
-                <b>{role === "operator" ? "Rina Wulandari" : "Budi Santoso"}</b>
-                <small>
-                  {role === "operator" ? "Operator sekolah" : "Guru · Wali kelas VII A"}
-                </small>
-              </span>
+              {(() => {
+                const displayName =
+                  sessionStorage.getItem("userName") ||
+                  (role === "operator" ? "Operator" : "Guru");
+                return (
+                  <>
+                    <span className="avatar">{initials(displayName)}</span>
+                    <span>
+                      <b>{displayName}</b>
+                      <small>{role === "operator" ? "Operator sekolah" : "Guru"}</small>
+                    </span>
+                  </>
+                );
+              })()}
               <Icon name="down" size={15} />
             </button>
             {open && (
@@ -749,6 +766,7 @@ function Shell({ role, children }: { role: "operator" | "guru"; children: ReactN
                 <button onClick={() => navigate("/ganti-password")}>Ganti password</button>
                 <button
                   onClick={() => {
+                    api("/logout", { method: "POST" }).catch(() => {});
                     setRole(null);
                     navigate("/login");
                   }}
@@ -905,67 +923,180 @@ function OperatorPage() {
 }
 
 function OperatorDashboard() {
+  const [rekap, setRekap] = useState<
+    RekapResponse & {
+      weekly?: { day: string; tanggal: string; persentase: number; is_today: boolean }[];
+    }
+  >();
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api<
+      RekapResponse & {
+        weekly?: { day: string; tanggal: string; persentase: number; is_today: boolean }[];
+      }
+    >("/absensi/rekap")
+      .then(setRekap)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const summary = rekap?.summary ?? {
+    total_siswa: 0,
+    total_kelas: 0,
+    hadir: 0,
+    sakit: 0,
+    izin: 0,
+    dispensasi: 0,
+    alpa: 0,
+  };
+  const pct = (n: number) =>
+    summary.total_siswa > 0
+      ? `${((n / summary.total_siswa) * 100).toFixed(1).replace(".", ",")}%`
+      : "0%";
+  const totalPct = pct(summary.hadir);
+  const todayLabel = new Date().toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const perKelas = rekap?.per_kelas ?? [];
+  const weekly = rekap?.weekly ?? [];
+  const recordedTotal =
+    summary.hadir + summary.sakit + summary.izin + summary.dispensasi + summary.alpa;
+
   return (
     <div className="page-stack">
       <PageIntro
         title="Dashboard absensi"
-        subtitle="Pantau kehadiran siswa. Pastikan setiap siswa tercatat hari ini."
+        subtitle="Pantau kehadiran siswa secara real-time dari database."
         actions={
           <Button>
             <Icon name="calendar" />
-            Jumat, 6 November 2026
+            {todayLabel}
           </Button>
         }
       />
       <div className="kpi-grid six">
-        <KPI label="Total siswa" value="288" sub="9 kelas aktif" />
-        <KPI label="Hadir" value="264" sub="91,7% dari total siswa" tone="green" />
-        <KPI label="Sakit" value="8" sub="2,8%" />
-        <KPI label="Izin" value="6" sub="2,1%" tone="blue" />
-        <KPI label="Dispensasi" value="4" sub="1,4%" tone="purple" />
-        <KPI label="Alpa" value="6" sub="2,1%" tone="red" />
+        <KPI label="Total siswa" value={summary.total_siswa} sub={`${summary.total_kelas} kelas aktif`} />
+        <KPI
+          label="Hadir"
+          value={summary.hadir}
+          sub={`${totalPct} dari total siswa`}
+          tone="green"
+        />
+        <KPI label="Sakit" value={summary.sakit} sub={pct(summary.sakit)} />
+        <KPI label="Izin" value={summary.izin} sub={pct(summary.izin)} tone="blue" />
+        <KPI label="Dispensasi" value={summary.dispensasi} sub={pct(summary.dispensasi)} tone="purple" />
+        <KPI label="Alpa" value={summary.alpa} sub={pct(summary.alpa)} tone="red" />
       </div>
       <div className="dashboard-panels">
         <Card>
           <SectionTitle
-            title="Tren kehadiran mingguan"
-            subtitle="Persentase siswa hadir · 2–6 November 2026"
+            title="Tren kehadiran 5 hari terakhir"
+            subtitle={`Persentase siswa hadir · s.d. ${todayLabel}`}
           />
           <div className="chart">
-            {[
-              ["Sen", 93.4],
-              ["Sel", 94.8],
-              ["Rab", 96.2],
-              ["Kam", 94.1],
-              ["Jum", 91.7],
-            ].map(([d, v]) => (
-              <div className="bar-col" key={d}>
+            {weekly.map((w) => (
+              <div className="bar-col" key={w.tanggal}>
                 <div
-                  className={`bar ${d === "Jum" ? "today" : ""}`}
-                  style={{ height: `${Number(v) * 1.6}px` }}
+                  className={`bar ${w.is_today ? "today" : ""}`}
+                  style={{ height: `${Math.max(18, w.persentase * 1.6)}px` }}
                 >
-                  <b>{String(v).replace(".", ",")}%</b>
+                  <b>{String(w.persentase).replace(".", ",")}%</b>
                 </div>
-                <span>{d}</span>
+                <span>{w.day}</span>
               </div>
             ))}
           </div>
         </Card>
         <Card className="attendance-card">
-          <SectionTitle title="Kehadiran hari ini" subtitle="Jumat, 6 November 2026" />
+          <SectionTitle title="Kehadiran hari ini" subtitle={todayLabel} />
           <div className="donut">
             <div>
-              <strong>91,7%</strong>
+              <strong>{totalPct}</strong>
               <span>siswa hadir</span>
             </div>
           </div>
           <p>
-            <b>264 hadir</b> dari 288 siswa
+            <b>{summary.hadir} hadir</b> dari {summary.total_siswa} siswa
           </p>
-          <Badge>Semua kelas sudah mengisi absensi</Badge>
+          <Badge>
+            {recordedTotal === 0
+              ? "Belum ada absensi masuk hari ini"
+              : `${recordedTotal} dari ${summary.total_siswa} siswa sudah tercatat`}
+          </Badge>
         </Card>
       </div>
-      <AttendanceTable title="Kehadiran per kelas" />
+      <Card className="table-card">
+        <SectionTitle
+          title="Kehadiran per kelas"
+          subtitle={`${summary.total_kelas} kelas · ${summary.total_siswa} siswa aktif · ${todayLabel}`}
+          action={
+            <Button to="/operator/rekap/harian">
+              <Icon name="clipboard" />
+              Rekap lengkap
+            </Button>
+          }
+        />
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Kelas</th>
+                <th>Wali kelas</th>
+                <th>Hadir</th>
+                <th>Sakit</th>
+                <th>Izin</th>
+                <th>Dispensasi</th>
+                <th>Alpa</th>
+                <th>Kehadiran</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading && (
+                <tr>
+                  <td colSpan={8}>Memuat data kehadiran…</td>
+                </tr>
+              )}
+              {!loading && perKelas.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="empty-table">
+                    Belum ada kelas aktif di database.
+                  </td>
+                </tr>
+              )}
+              {!loading &&
+                perKelas.map((r) => (
+                  <tr key={r.kelas_id}>
+                    <td>
+                      <b>{r.nama_kelas}</b>
+                    </td>
+                    <td>{r.wali_kelas}</td>
+                    <td>{r.hadir}</td>
+                    <td>{r.sakit}</td>
+                    <td>{r.izin}</td>
+                    <td>{r.dispensasi}</td>
+                    <td>{r.alpa}</td>
+                    <td>
+                      <div className="progress-cell">
+                        <i>
+                          <span style={{ width: `${r.persentase}%` }} />
+                        </i>
+                        <b>{String(r.persentase).replace(".", ",")}%</b>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="table-footer">
+          <span>Data tersinkron langsung dari MySQL</span>
+          <Link to="/operator/rekap/harian">Lihat rekap lengkap →</Link>
+        </div>
+      </Card>
     </div>
   );
 }
@@ -2737,26 +2868,204 @@ function FilterPanel({ type = "daily" }: { type?: string }) {
     </Card>
   );
 }
+type RekapRow = {
+  kelas_id: number;
+  nama_kelas: string;
+  wali_kelas: string;
+  total_siswa: number;
+  hadir: number;
+  sakit: number;
+  izin: number;
+  dispensasi: number;
+  alpa: number;
+  persentase: number;
+};
+
+type RekapResponse = {
+  tanggal: string;
+  summary: {
+    total_siswa: number;
+    total_kelas: number;
+    hadir: number;
+    sakit: number;
+    izin: number;
+    dispensasi: number;
+    alpa: number;
+  };
+  per_kelas: RekapRow[];
+};
+
 function DailyRecap() {
+  const [tanggal, setTanggal] = useState(() => new Date().toISOString().slice(0, 10));
+  const [kelasFilter, setKelasFilter] = useState("Semua");
+  const [search, setSearch] = useState("");
+  const [rekap, setRekap] = useState<RekapResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const loadRekap = async (tgl = tanggal) => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await api<RekapResponse>(`/absensi/rekap?tanggal=${encodeURIComponent(tgl)}`);
+      setRekap(res);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadRekap(tanggal);
+  }, [tanggal]);
+
+  const summary = rekap?.summary ?? {
+    total_siswa: 0,
+    total_kelas: 0,
+    hadir: 0,
+    sakit: 0,
+    izin: 0,
+    dispensasi: 0,
+    alpa: 0,
+  };
+  const pct = (n: number) =>
+    summary.total_siswa > 0
+      ? `${((n / summary.total_siswa) * 100).toFixed(1).replace(".", ",")}% dari siswa`
+      : "0% dari siswa";
+
+  const rows = (rekap?.per_kelas ?? []).filter((r) => {
+    const matchKelas = kelasFilter === "Semua" || r.nama_kelas === kelasFilter;
+    const q = search.trim().toLowerCase();
+    const matchSearch =
+      !q || r.nama_kelas.toLowerCase().includes(q) || r.wali_kelas.toLowerCase().includes(q);
+    return matchKelas && matchSearch;
+  });
+
+  const totalPct =
+    summary.total_siswa > 0
+      ? `${((summary.hadir / summary.total_siswa) * 100).toFixed(1).replace(".", ",")}%`
+      : "0%";
+
   return (
     <>
+      <Card className="filter-panel daily">
+        <Field label="Tanggal">
+          <input
+            type="date"
+            value={tanggal}
+            onChange={(e) => setTanggal(e.target.value)}
+          />
+        </Field>
+        <Field label="Kelas">
+          <select value={kelasFilter} onChange={(e) => setKelasFilter(e.target.value)}>
+            <option value="Semua">Semua kelas</option>
+            {(rekap?.per_kelas ?? []).map((r) => (
+              <option key={r.kelas_id} value={r.nama_kelas}>
+                {r.nama_kelas}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Cari kelas / wali">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari kelas atau wali..."
+          />
+        </Field>
+        <Button primary onClick={() => void loadRekap(tanggal)}>
+          <Icon name="filter" />
+          Muat ulang
+        </Button>
+      </Card>
+      {error && (
+        <Notice type="error" title="Gagal memuat rekap">
+          {error}
+        </Notice>
+      )}
       <div className="kpi-grid six">
-        <KPI label="Total siswa" value="288" sub="9 kelas aktif" />
-        <KPI label="Hadir" value="264" sub="91,7% dari siswa" />
-        <KPI label="Sakit" value="8" sub="2,8% dari siswa" />
-        <KPI label="Izin" value="6" sub="2,1% dari siswa" />
-        <KPI label="Dispensasi" value="4" sub="1,4% dari siswa" />
-        <KPI label="Alpa" value="6" sub="2,1% dari siswa" />
+        <KPI label="Total siswa" value={summary.total_siswa} sub={`${summary.total_kelas} kelas aktif`} />
+        <KPI label="Hadir" value={summary.hadir} sub={pct(summary.hadir)} />
+        <KPI label="Sakit" value={summary.sakit} sub={pct(summary.sakit)} />
+        <KPI label="Izin" value={summary.izin} sub={pct(summary.izin)} />
+        <KPI label="Dispensasi" value={summary.dispensasi} sub={pct(summary.dispensasi)} />
+        <KPI label="Alpa" value={summary.alpa} sub={pct(summary.alpa)} />
       </div>
-      <AttendanceTable
-        title="Rekap kehadiran harian"
-        total
-        teacherLabel="Guru pengampu"
-        searchable
-      />
+      <Card className="table-card">
+        <SectionTitle
+          title="Rekap kehadiran harian"
+          subtitle={`${summary.total_kelas} kelas · ${summary.total_siswa} siswa aktif · ${formatTanggal(tanggal)}`}
+        />
+        <table>
+          <thead>
+            <tr>
+              <th>Kelas</th>
+              <th>Wali kelas</th>
+              <th>Hadir</th>
+              <th>Sakit</th>
+              <th>Izin</th>
+              <th>Dispensasi</th>
+              <th>Alpa</th>
+              <th>Kehadiran</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && (
+              <tr>
+                <td colSpan={8}>Memuat rekap absensi…</td>
+              </tr>
+            )}
+            {!loading && rows.length === 0 && (
+              <tr>
+                <td colSpan={8}>Belum ada data kelas.</td>
+              </tr>
+            )}
+            {!loading &&
+              rows.map((r) => (
+                <tr key={r.kelas_id}>
+                  <td>
+                    <b>{r.nama_kelas}</b>
+                  </td>
+                  <td>{r.wali_kelas}</td>
+                  <td>{r.hadir}</td>
+                  <td>{r.sakit}</td>
+                  <td>{r.izin}</td>
+                  <td>{r.dispensasi}</td>
+                  <td>{r.alpa}</td>
+                  <td>
+                    <div className="progress-cell">
+                      <i>
+                        <span style={{ width: `${r.persentase}%` }} />
+                      </i>
+                      <b>{String(r.persentase).replace(".", ",")}%</b>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            {!loading && rows.length > 0 && (
+              <tr className="total-row">
+                <td colSpan={2}>
+                  <b>Total · {summary.total_siswa} siswa</b>
+                </td>
+                <td>
+                  <b>{summary.hadir}</b>
+                </td>
+                <td>{summary.sakit}</td>
+                <td>{summary.izin}</td>
+                <td>{summary.dispensasi}</td>
+                <td>{summary.alpa}</td>
+                <td>
+                  <b>{totalPct}</b>
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Card>
       <Notice>
-        Rekap mengikuti tanggal dan kelas yang dipilih. Status nonhadir tidak memiliki jam masuk
-        (—). Data koreksi terbaru sudah disertakan.
+        Rekap dihitung langsung dari data absensi yang dicatat guru (Scan QR &amp; Input Manual)
+        pada tanggal yang dipilih.
       </Notice>
     </>
   );
@@ -3109,6 +3418,7 @@ function PrintPreview() {
 }
 
 type PrintQrStudent = {
+  id: number;
   name: string;
   nis: string;
   code: string;
@@ -3155,6 +3465,7 @@ function buildClassQrStudents(className: string): PrintQrStudent[] {
   const entryYear = grade === "07" ? "26" : grade === "08" ? "25" : "24";
   const classIndex = classRows.findIndex((row) => row[0] === className);
   return qrStudentNames.map((name, index) => ({
+    id: index + 1,
     name,
     nis: `${entryYear}${grade}${String(classIndex * 32 + index + 1).padStart(3, "0")}`,
     code: `SMPN2-${entryYear}${grade}${String(classIndex * 32 + index + 1).padStart(3, "0")}`,
@@ -3200,24 +3511,48 @@ function Stepper({
 }
 
 function QRPage() {
+  const { toast } = useApp();
   const nav = useNavigate();
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const tab = (params.get("tab") as GenerateTab) || "kelas";
-  const selectedClass = params.get("kelas") || "VII A";
   const urlQuery = params.get("q") || "";
   const [search, setSearch] = useState(urlQuery);
   const [debouncedSearch, setDebouncedSearch] = useState(urlQuery);
   const [step, setStep] = useState(1);
+  const [dbStudents, setDbStudents] = useState<PrintQrStudent[]>([]);
+  const [dbClasses, setDbClasses] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    Promise.all([apiList<ApiSiswa>("/qr"), apiList<ApiKelas>("/kelas")])
+      .then(([siswaRows, kelasRows]) => {
+        setDbStudents(
+          siswaRows.map((s) => ({
+            id: s.id,
+            name: s.nama,
+            nis: s.nis,
+            code: s.kartu_qr?.qr_token || s.kartu_qr?.kode_qr || `SMPN2-${s.nis}`,
+            className: s.kelas?.nama_kelas || "-",
+          })),
+        );
+        setDbClasses(kelasRows.map((k) => k.nama_kelas));
+      })
+      .catch((err) => toast("Gagal memuat data QR", errorMessage(err)));
+  }, []);
+
+  const defaultClasses = dbClasses;
+  const selectedClass = params.get("kelas") || defaultClasses[0] || "VII A";
   const selectedIndividual = queryList(params, "selected");
-  const classStudents = useMemo(() => buildClassQrStudents(selectedClass), [selectedClass]);
+  const classStudents = useMemo(
+    () => dbStudents.filter((student) => student.className === selectedClass),
+    [dbStudents, selectedClass],
+  );
   const checkedClassStudents = queryList(
     params,
     "checked",
     classStudents.map((student) => student.code),
   );
-  const defaultClasses = classRows.map((row) => String(row[0]));
   const selectedClasses = queryList(params, "classes", defaultClasses);
   const limit = Number(params.get("limit") || 8);
   const allPage = Math.max(1, Number(params.get("listPage") || 1));
@@ -3245,7 +3580,7 @@ function QRPage() {
 
   useEffect(() => setSearch(urlQuery), [urlQuery]);
 
-  const individualResults = allQrStudents
+  const individualResults = dbStudents
     .filter(
       (student) =>
         debouncedSearch.length >= 2 &&
@@ -3253,7 +3588,7 @@ function QRPage() {
           student.nis.includes(debouncedSearch)),
     )
     .slice(0, 8);
-  const selectedIndividualStudents = allQrStudents.filter((student) =>
+  const selectedIndividualStudents = dbStudents.filter((student) =>
     selectedIndividual.includes(student.code),
   );
   const filteredClassStudents = classStudents.filter(
@@ -3262,7 +3597,7 @@ function QRPage() {
       student.name.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
       student.nis.includes(debouncedSearch),
   );
-  const selectedAllStudents = allQrStudents.filter((student) =>
+  const selectedAllStudents = dbStudents.filter((student) =>
     selectedClasses.includes(student.className),
   );
   const allList = selectedAllStudents.filter(
@@ -3282,11 +3617,15 @@ function QRPage() {
 
   const toggleCode = (codes: string[], code: string) =>
     codes.includes(code) ? codes.filter((item) => item !== code) : [...codes, code];
-  const generate = () => {
+  const generate = async () => {
     if (!activeStudents.length || loading) return;
     setLoading(true);
     setStep(2);
-    window.setTimeout(() => {
+    try {
+      await api("/qr/generate", {
+        method: "POST",
+        body: JSON.stringify({ siswa_ids: activeStudents.map((s) => s.id) }),
+      });
       const next = new URLSearchParams(location.search);
       next.set("tab", tab);
       next.set("page", "1");
@@ -3294,7 +3633,12 @@ function QRPage() {
       if (tab === "kelas") next.set("checked", checkedClassStudents.join(","));
       if (tab === "semua") next.set("classes", selectedClasses.join(","));
       nav(`/operator/kartu?${next.toString()}`);
-    }, 650);
+    } catch (err) {
+      toast("Gagal membuat QR", errorMessage(err));
+      setStep(1);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -3382,8 +3726,8 @@ function QRPage() {
                     })
                   }
                 >
-                  {classRows.map((row) => (
-                    <option key={String(row[0])}>{row[0]}</option>
+                  {dbClasses.map((className) => (
+                    <option key={className}>{className}</option>
                   ))}
                 </select>
               </Field>
@@ -3406,8 +3750,8 @@ function QRPage() {
                 dipilih.
               </Notice>
               <div className="class-check-grid">
-                {classRows.map((row) => {
-                  const className = String(row[0]);
+                {dbClasses.map((className) => {
+                  const count = dbStudents.filter((s) => s.className === className).length;
                   return (
                     <label className="check" key={className}>
                       <input
@@ -3422,7 +3766,7 @@ function QRPage() {
                       />
                       <span>
                         <b>{className}</b>
-                        <small>32 siswa</small>
+                        <small>{count} siswa</small>
                       </span>
                     </label>
                   );
@@ -3703,27 +4047,43 @@ function CardsPage() {
   const [dirty, setDirty] = useState(false);
   const [confirmBack, setConfirmBack] = useState(false);
   const [qrWarning, setQrWarning] = useState(false);
+  const [dbStudents, setDbStudents] = useState<PrintQrStudent[]>([]);
+  const [dbClasses, setDbClasses] = useState<string[]>([]);
+
+  useEffect(() => {
+    Promise.all([apiList<ApiSiswa>("/qr"), apiList<ApiKelas>("/kelas")])
+      .then(([siswaRows, kelasRows]) => {
+        setDbStudents(
+          siswaRows.map((s) => ({
+            id: s.id,
+            name: s.nama,
+            nis: s.nis,
+            code: s.kartu_qr?.qr_token || s.kartu_qr?.kode_qr || `SMPN2-${s.nis}`,
+            className: s.kelas?.nama_kelas || "-",
+          })),
+        );
+        setDbClasses(kelasRows.map((k) => k.nama_kelas));
+      })
+      .catch(() => {});
+  }, []);
+
   const selectedStudents = useMemo(() => {
     if (tab === "siswa") {
       const codes = queryList(params, "selected");
-      return allQrStudents.filter((student) => codes.includes(student.code));
+      return dbStudents.filter((student) => codes.includes(student.code));
     }
     if (tab === "semua") {
-      const classes = queryList(
-        params,
-        "classes",
-        classRows.map((row) => String(row[0])),
-      );
-      return allQrStudents.filter((student) => classes.includes(student.className));
+      const classes = queryList(params, "classes", dbClasses);
+      return dbStudents.filter((student) => classes.includes(student.className));
     }
-    const classStudents = buildClassQrStudents(selectedClass);
+    const classStudents = dbStudents.filter((student) => student.className === selectedClass);
     const checked = queryList(
       params,
       "checked",
       classStudents.map((student) => student.code),
     );
     return classStudents.filter((student) => checked.includes(student.code));
-  }, [location.search]);
+  }, [location.search, dbStudents, dbClasses, selectedClass, tab]);
   const { columns, rows, capacity } = getGrid(settings.grid);
   const totalPages = Math.max(1, Math.ceil(selectedStudents.length / capacity));
   const page = Math.min(Math.max(Number(params.get("page") || 1), 1), totalPages);
@@ -4647,15 +5007,63 @@ function TeacherPage() {
   return <Navigate to="/guru/dashboard" replace />;
 }
 function TeacherDashboard() {
+  const [teacherName, setTeacherName] = useState("Guru");
+  const [waliIds, setWaliIds] = useState<number[]>([]);
+  const [rekap, setRekap] = useState<RekapResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([
+      api<{
+        user?: {
+          name?: string;
+          guru?: {
+            kelas_wali?: { id: number }[];
+          };
+        };
+      }>("/me"),
+      api<RekapResponse>("/absensi/rekap"),
+    ])
+      .then(([meRes, rekapRes]) => {
+        if (meRes.user?.name) setTeacherName(meRes.user.name);
+        setWaliIds((meRes.user?.guru?.kelas_wali ?? []).map((k) => k.id));
+        setRekap(rekapRes);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const allKelas = rekap?.per_kelas ?? [];
+  const myKelas = allKelas.filter((k) => waliIds.includes(k.kelas_id));
+
+  const totalSiswa = myKelas.reduce((sum, k) => sum + k.total_siswa, 0);
+  const totalHadir = myKelas.reduce((sum, k) => sum + k.hadir, 0);
+  const totalTercatat = myKelas.reduce(
+    (sum, k) => sum + k.hadir + k.sakit + k.izin + k.dispensasi + k.alpa,
+    0,
+  );
+  const belumTercatat = Math.max(0, totalSiswa - totalTercatat);
+  const hadirPct =
+    totalSiswa > 0 ? `${((totalHadir / totalSiswa) * 100).toFixed(1).replace(".", ",")}%` : "0%";
+
+  const now = new Date();
+  const todayLabel = now.toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const timeLabel = now.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+
   return (
     <div className="page-stack">
       <PageIntro
-        title="Selamat pagi, Pak Budi"
+        title={`Selamat datang, ${teacherName}`}
         subtitle="Mari pastikan setiap siswa tercatat hadir hari ini."
         actions={
           <Button>
             <Icon name="calendar" />
-            Jumat, 6 November 2026
+            {todayLabel}
           </Button>
         }
       />
@@ -4663,45 +5071,58 @@ function TeacherDashboard() {
         <div>
           <h2>Siap menyambut siswa hari ini?</h2>
           <p>Scan kartu QR untuk mencatat kehadiran dengan cepat dan aman.</p>
-          <small>Jumat, 6 November 2026 · 06.51 WIB</small>
+          <small>
+            {todayLabel} · {timeLabel} WIB
+          </small>
         </div>
         <Button to="/guru/scan">Mulai Scan</Button>
       </div>
       <div className="kpi-grid four">
-        <KPI label="Kelas diampu" value="3" sub="VII A, VII B, VIII A" />
-        <KPI label="Total siswa" value="96" sub="32 siswa per kelas" />
-        <KPI label="Hadir" value="72" sub="75% dari siswa diampu" />
-        <KPI label="Belum tercatat" value="24" sub="Periksa kembali sebelum 07.15" />
+        <KPI
+          label="Kelas wali"
+          value={myKelas.length}
+          sub={myKelas.map((k) => k.nama_kelas).join(", ") || "—"}
+        />
+        <KPI label="Total siswa" value={totalSiswa} sub="Siswa aktif di kelas wali" />
+        <KPI label="Hadir" value={totalHadir} sub={`${hadirPct} dari siswa kelas wali`} />
+        <KPI
+          label="Belum tercatat"
+          value={belumTercatat}
+          sub={belumTercatat === 0 ? "Semua siswa sudah tercatat" : "Belum scan / input manual"}
+        />
       </div>
       <div className="dashboard-panels">
         <Card>
           <SectionTitle
-            title="Kelas yang Anda ampu"
-            subtitle="Ringkasan absensi hari ini · Diperbarui 06.51 WIB"
+            title="Kelas wali Anda"
+            subtitle={`Ringkasan absensi hari ini · Diperbarui ${timeLabel} WIB`}
           />
-          {[
-            ["VII A", "Wali kelas", 24, "75%"],
-            ["VII B", "Guru pengampu", 23, "71,9%"],
-            ["VIII A", "Guru pengampu", 25, "78,1%"],
-          ].map((x) => (
-            <div className="class-progress" key={x[0]}>
-              <div>
-                <b>{x[0]}</b>
-                <small>{x[1]} · 32 siswa</small>
-              </div>
-              <div>
-                <span>{x[2]} dari 32 siswa hadir</span>
-                <div className="progress-cell">
-                  <i>
-                    <span style={{ width: String(x[3]) }} />
-                  </i>
-                  <b>{x[3]}</b>
+          {loading && <p>Memuat data kelas…</p>}
+          {!loading && myKelas.length === 0 && <p>Belum ada kelas wali.</p>}
+          {!loading &&
+            myKelas.map((k) => (
+              <div className="class-progress" key={k.kelas_id}>
+                <div>
+                  <b>{k.nama_kelas}</b>
+                  <small>
+                    Wali kelas · {k.total_siswa} siswa
+                  </small>
                 </div>
+                <div>
+                  <span>
+                    {k.hadir} dari {k.total_siswa} siswa hadir
+                  </span>
+                  <div className="progress-cell">
+                    <i>
+                      <span style={{ width: `${k.persentase}%` }} />
+                    </i>
+                    <b>{String(k.persentase).replace(".", ",")}%</b>
+                  </div>
+                </div>
+                <Button to="/guru/scan">Mulai Scan</Button>
+                <Button to="/guru/absensi">Lihat absensi</Button>
               </div>
-              <Button to="/guru/scan">Mulai Scan</Button>
-              <Button to="/guru/absensi">Lihat absensi</Button>
-            </div>
-          ))}
+            ))}
         </Card>
         <Card>
           <SectionTitle title="Akses cepat" />
@@ -4717,12 +5138,166 @@ function TeacherDashboard() {
     </div>
   );
 }
+/**
+ * Daftar kelas yang boleh dipakai untuk mencatat absensi.
+ * Operator melihat semua kelas; guru hanya kelas yang ia ampu sebagai wali kelas.
+ */
+async function loadAllowedClasses(): Promise<ApiKelas[]> {
+  const [rows, me] = await Promise.all([
+    apiList<ApiKelas>("/kelas"),
+    api<{ user?: ApiUser }>("/me"),
+  ]);
+
+  if (me.user?.role !== "guru") return rows;
+
+  const waliIds = (me.user.guru?.kelas_wali ?? []).map((k) => k.id);
+  return rows.filter((k) => waliIds.includes(k.id));
+}
+
+type ScanOutcome = {
+  type: "success" | "duplicate" | "invalid" | "denied" | "forbidden";
+  studentName?: string;
+  nisn?: string;
+  className?: string;
+  jamMasuk?: string;
+  message?: string;
+};
+
 function ScanPage() {
-  const [result, setResult] = useState("camera");
-  const [count, setCount] = useState(24);
+  const { toast } = useApp();
+  const [outcome, setOutcome] = useState<ScanOutcome | null>(null);
+  const [count, setCount] = useState(0);
+  const [manualToken, setManualToken] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [classes, setClasses] = useState<ApiKelas[]>([]);
+  const [selectedClass, setSelectedClass] = useState("");
   const nav = useNavigate();
-  if (result !== "camera")
-    return <ScanResult type={result} onAgain={() => setResult("camera")} count={count} />;
+
+  useEffect(() => {
+    loadAllowedClasses()
+      .then((rows) => {
+        setClasses(rows);
+        if (rows.length && !selectedClass) setSelectedClass(rows[0].nama_kelas);
+      })
+      .catch(() => {});
+  }, []);
+
+  const submitScan = async (qrToken: string) => {
+    const token = qrToken.trim();
+    if (!token || submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await api<{
+        message: string;
+        data?: { jam_masuk?: string; siswa?: ApiSiswa };
+      }>("/absensi/scan", {
+        method: "POST",
+        body: JSON.stringify({ qr_token: token }),
+      });
+      setCount((c) => c + 1);
+      setOutcome({
+        type: "success",
+        studentName: res.data?.siswa?.nama,
+        nisn: res.data?.siswa?.nisn,
+        className: res.data?.siswa?.kelas?.nama_kelas,
+        jamMasuk: res.data?.jam_masuk,
+        message: res.message,
+      });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 403) {
+        setOutcome({
+          type: "forbidden",
+          message: err.message,
+        });
+      } else if (err instanceof ApiError && err.status === 409) {
+        setOutcome({
+          type: "duplicate",
+          message: err.message,
+        });
+      } else {
+        setOutcome({
+          type: "invalid",
+          message: errorMessage(err),
+        });
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (outcome) return;
+    let active = true;
+    const scanner = new Html5Qrcode("qr-reader");
+
+    const stopHardwareTracks = () => {
+      const videos = document.querySelectorAll("#qr-reader video");
+      videos.forEach((el) => {
+        const video = el as HTMLVideoElement;
+        const stream = video.srcObject as MediaStream | null;
+        stream?.getTracks().forEach((track) => track.stop());
+        video.srcObject = null;
+      });
+    };
+
+    const stopScanner = async () => {
+      try {
+        if (scanner.isScanning) {
+          await scanner.stop();
+        }
+        scanner.clear();
+      } catch {
+        // abaikan jika sudah berhenti
+      } finally {
+        stopHardwareTracks();
+      }
+    };
+
+    scanner
+      .start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        (decodedText) => {
+          if (!active) return;
+          active = false;
+          void stopScanner().finally(() => {
+            void submitScan(decodedText);
+          });
+        },
+        () => {},
+      )
+      .then(() => {
+        if (!active) {
+          void stopScanner();
+          return;
+        }
+        setCameraReady(true);
+      })
+      .catch(() => {
+        if (active) setCameraReady(false);
+      });
+
+    return () => {
+      active = false;
+      setCameraReady(false);
+      void stopScanner();
+    };
+  }, [outcome]);
+
+  if (outcome) {
+    return (
+      <ScanResult
+        outcome={outcome}
+        onAgain={() => {
+          setManualToken("");
+          setOutcome(null);
+        }}
+        count={count}
+      />
+    );
+  }
+
   return (
     <div className="page-stack">
       <PageIntro
@@ -4731,57 +5306,86 @@ function ScanPage() {
         actions={
           <Button>
             <Icon name="calendar" />
-            Jumat, 6 November 2026
+            {new Date().toLocaleDateString("id-ID", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
           </Button>
         }
       />
       <div className="scan-layout">
         <Card>
           <div className="camera">
-            <div className="scan-frame" />
+            <div id="qr-reader" style={{ width: "100%", maxWidth: 340, margin: "0 auto" }} />
             <div>
               <h2>Arahkan kamera ke kartu QR</h2>
               <p>Absensi tercatat otomatis setelah QR terbaca.</p>
             </div>
-            <b>06.52.08 WIB</b>
-            <span>Kamera aktif · Webcam utama</span>
-          </div>
-          <div className="camera-actions">
-            <Button>Ganti kamera</Button>
-            <button className="btn secondary" disabled>
-              Senter tidak didukung
-            </button>
+            <span>
+              {cameraReady ? "Kamera aktif · Siap memindai" : "Menunggu izin / kamera perangkat"}
+            </span>
           </div>
           <Notice>Tahan kartu tetap stabil dan hindari pantulan cahaya pada QR.</Notice>
-          <div className="demo-controls">
-            <span>Simulasikan scan:</span>
-            <button
-              onClick={() => {
-                setCount(25);
-                setResult("success");
-              }}
-            >
-              Sukses
+          <form
+            className="demo-controls"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!manualToken.trim()) {
+                toast("Token kosong", "Tempel qr_token siswa terlebih dahulu.");
+                return;
+              }
+              void submitScan(manualToken);
+            }}
+          >
+            <span>Tes cepat token QR:</span>
+            <input
+              value={manualToken}
+              onChange={(e) => setManualToken(e.target.value)}
+              placeholder="Tempel qr_token (UUID)..."
+              style={{ flex: 1, minWidth: 200 }}
+            />
+            <button type="submit" disabled={submitting}>
+              {submitting ? "Memproses..." : "Kirim Scan"}
             </button>
-            <button onClick={() => setResult("duplicate")}>Sudah absen</button>
-            <button onClick={() => setResult("invalid")}>QR tidak valid</button>
-            <button onClick={() => setResult("denied")}>Kamera ditolak</button>
-          </div>
+            <button type="button" onClick={() => setOutcome({ type: "denied" })}>
+              Kamera ditolak
+            </button>
+          </form>
         </Card>
         <aside>
           <Card>
             <SectionTitle title="Sesi absensi" />
-            <Field label="Pilih kelas">
-              <select>
-                <option>VII A · 32 siswa</option>
-                <option>VII B · 32 siswa</option>
-                <option>VIII A · 32 siswa</option>
-              </select>
-            </Field>
+            {classes.length > 0 ? (
+              <Field label="Kelas wali" hint="Hanya kelas ini yang dapat diisi absensinya.">
+                <select
+                  value={selectedClass}
+                  onChange={(e) => setSelectedClass(e.target.value)}
+                >
+                  {classes.map((k) => (
+                    <option key={k.id} value={k.nama_kelas}>
+                      {k.nama_kelas} · {k.siswas_count ?? 0} siswa
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            ) : (
+              <Notice type="warning" title="Belum ada kelas wali">
+                Akun Anda belum ditetapkan sebagai wali kelas. Hubungi operator sekolah.
+              </Notice>
+            )}
             <Description
               rows={[
-                ["Siswa hadir", `${count} / 32`],
-                ["Tanggal", "6 November 2026"],
+                ["Scan berhasil sesi ini", `${count} siswa`],
+                [
+                  "Tanggal",
+                  new Date().toLocaleDateString("id-ID", {
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  }),
+                ],
               ]}
             />
           </Card>
@@ -4797,40 +5401,53 @@ function ScanPage() {
   );
 }
 function ScanResult({
-  type,
+  outcome,
   onAgain,
   count,
 }: {
-  type: string;
+  outcome: ScanOutcome;
   onAgain: () => void;
   count: number;
 }) {
+  const { type } = outcome;
   const nav = useNavigate();
   const data =
     type === "success"
-      ? ["Absensi berhasil dicatat!", "Data kehadiran siswa telah tersimpan dengan aman."]
+      ? ["Absensi berhasil dicatat!", outcome.message || "Data kehadiran siswa telah tersimpan."]
       : type === "duplicate"
         ? [
             "Siswa sudah absen hari ini",
-            "Data kehadiran awal tetap digunakan. Tidak ada pencatatan ulang.",
+            outcome.message || "Data kehadiran awal tetap digunakan. Tidak ada pencatatan ulang.",
           ]
-        : type === "invalid"
-          ? ["QR tidak valid", "Kode yang dipindai bukan kartu QR siswa yang aktif."]
-          : ["Izin kamera ditolak", "Aktifkan akses kamera untuk melanjutkan scan QR absensi."];
+        : type === "forbidden"
+          ? [
+              "Kelas tidak sesuai",
+              outcome.message || "Anda hanya dapat mencatat absensi untuk kelas wali Anda.",
+            ]
+          : type === "invalid"
+            ? [
+                "QR tidak valid",
+                outcome.message || "Kode yang dipindai bukan kartu QR siswa yang aktif.",
+              ]
+            : ["Izin kamera ditolak", "Aktifkan akses kamera untuk melanjutkan scan QR absensi."];
   return (
     <div className="page-stack">
       <PageIntro
         title={
           type === "duplicate"
             ? "Pencatatan ganda dicegah"
-            : type === "invalid"
-              ? "QR tidak dikenali"
-              : type === "denied"
-                ? "Izin kamera ditolak"
-                : "Hasil scan"
+            : type === "forbidden"
+              ? "Kelas tidak sesuai"
+              : type === "invalid"
+                ? "QR tidak dikenali"
+                : type === "denied"
+                  ? "Izin kamera ditolak"
+                  : "Hasil scan"
         }
         subtitle={
-          type === "success" ? "Absensi kelas VII A · Kehadiran tersimpan" : "Scan QR absensi"
+          type === "success"
+            ? `Absensi kelas ${outcome.className || "-"} · Kehadiran tersimpan`
+            : "Scan QR absensi"
         }
       />
       <div className="result-layout">
@@ -4847,6 +5464,11 @@ function ScanResult({
             <Notice type="error" title="Kamera tidak dapat diakses">
               Izin kamera diblokir oleh browser.
             </Notice>
+          ) : type === "forbidden" ? (
+            <Notice type="error" title="Absensi tidak diizinkan">
+              Kartu QR ini milik siswa dari kelas lain. Guru hanya dapat mencatat absensi untuk
+              kelas yang ia ampu sebagai wali kelas.
+            </Notice>
           ) : type === "invalid" ? (
             <>
               <Notice type="error" title="Absensi belum dicatat">
@@ -4858,29 +5480,29 @@ function ScanResult({
                 <li>Gunakan pencatatan manual</li>
               </ol>
             </>
+          ) : type === "duplicate" ? (
+            <Notice title="Tidak ada data ganda">
+              Siswa sudah tercatat hadir hari ini. Scan ulang diabaikan.
+            </Notice>
           ) : (
             <>
               <div className="student-result">
-                <span className="avatar large">AP</span>
+                <span className="avatar large">{initials(outcome.studentName || "Siswa")}</span>
                 <span>
-                  <h3>Aditya Pratama</h3>
-                  <p>NISN 0132456701 · VII A</p>
+                  <h3>{outcome.studentName || "Siswa"}</h3>
+                  <p>
+                    NISN {outcome.nisn || "-"} · {outcome.className || "-"}
+                  </p>
                 </span>
                 <Badge status="hadir">Hadir</Badge>
               </div>
               <Description
                 rows={[
-                  ["Kelas", "VII A"],
-                  [type === "duplicate" ? "Jam absen awal" : "Waktu masuk", "06.52 WIB"],
+                  ["Kelas", outcome.className || "-"],
+                  ["Waktu masuk", outcome.jamMasuk ? `${outcome.jamMasuk} WIB` : "-"],
                   ["Metode", "Scan QR"],
-                  ["Dicatat oleh", "Budi Santoso"],
                 ]}
               />
-              {type === "duplicate" && (
-                <Notice title="Tidak ada data ganda">
-                  Scan ulang pada 06.54 WIB diabaikan. Jam masuk tetap 06.52 WIB.
-                </Notice>
-              )}
             </>
           )}
           <div className="form-actions">
@@ -4901,15 +5523,9 @@ function ScanResult({
           </div>
         </Card>
         <Card>
-          <h2>Kelas aktif VII A</h2>
+          <h2>Ringkasan sesi ini</h2>
           <strong className="large-number">{count}</strong>
-          <p>dari 32 siswa hadir</p>
-          <div className="progress-cell">
-            <i>
-              <span style={{ width: `${(count / 32) * 100}%` }} />
-            </i>
-            <b>{((count / 32) * 100).toFixed(1)}%</b>
-          </div>
+          <p>siswa berhasil scan hari ini</p>
         </Card>
       </div>
     </div>
@@ -4918,7 +5534,89 @@ function ScanResult({
 function ManualPage() {
   const { toast } = useApp();
   const nav = useNavigate();
+  const [classes, setClasses] = useState<ApiKelas[]>([]);
+  const [students, setStudents] = useState<ApiSiswa[]>([]);
+  const [recordedIds, setRecordedIds] = useState<number[]>([]);
+  const [selectedKelasId, setSelectedKelasId] = useState<string>("");
+  const [selectedSiswaId, setSelectedSiswaId] = useState<string>("");
+  const [status, setStatus] = useState<"Sakit" | "Izin" | "Dispensasi" | "Alpa">("Sakit");
   const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    Promise.all([
+      loadAllowedClasses(),
+      apiList<ApiSiswa>("/siswas"),
+      api<{ data: { siswa_id: number }[] }>("/absensi/today"),
+    ])
+      .then(([kelasRows, siswaRows, todayRes]) => {
+        const allowed = new Set(kelasRows.map((k) => k.id));
+        setClasses(kelasRows);
+        setStudents(
+          siswaRows.filter((s) => s.status === "Aktif" && allowed.has(s.kelas_id)),
+        );
+        setRecordedIds((todayRes.data || []).map((a) => a.siswa_id));
+        if (kelasRows.length) {
+          setSelectedKelasId(String(kelasRows[0].id));
+        }
+      })
+      .catch((err) => setError(errorMessage(err)))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const classStudents = useMemo(
+    () =>
+      students.filter(
+        (s) =>
+          String(s.kelas_id) === selectedKelasId && !recordedIds.includes(s.id),
+      ),
+    [students, selectedKelasId, recordedIds],
+  );
+
+  useEffect(() => {
+    if (classStudents.length > 0) {
+      if (!classStudents.some((s) => String(s.id) === selectedSiswaId)) {
+        setSelectedSiswaId(String(classStudents[0].id));
+      }
+    } else {
+      setSelectedSiswaId("");
+    }
+  }, [classStudents, selectedSiswaId]);
+
+  const handleSubmit = async () => {
+    if (!selectedSiswaId || saving) {
+      setError("Pilih siswa yang belum tercatat absensinya.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      await api("/absensi/manual", {
+        method: "POST",
+        body: JSON.stringify({
+          siswa_id: Number(selectedSiswaId),
+          status,
+          keterangan: text.trim() || null,
+        }),
+      });
+      toast("Absensi manual berhasil disimpan", "Status siswa telah tersimpan di database.");
+      nav("/guru/absensi");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const todayLabel = new Date().toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
   return (
     <div className="page-stack">
       <PageIntro
@@ -4927,32 +5625,78 @@ function ManualPage() {
         actions={
           <Button>
             <Icon name="calendar" />
-            Jumat, 6 November 2026
+            {todayLabel}
           </Button>
         }
       />
       <Card className="single-form">
         <SectionTitle title="Catat ketidakhadiran siswa" />
+        {error && (
+          <Notice type="error" title="Gagal menyimpan absensi">
+            {error}
+          </Notice>
+        )}
+        {!loading && classes.length === 0 && (
+          <Notice type="warning" title="Belum ada kelas wali">
+            Akun Anda belum ditetapkan sebagai wali kelas, sehingga belum dapat mencatat absensi.
+            Hubungi operator sekolah.
+          </Notice>
+        )}
         <div className="form-grid">
-          <Field label="Kelas" required hint="Hanya kelas yang Anda ampu.">
-            <select>
-              <option>VII A · 32 siswa</option>
+          <Field
+            label="Kelas wali"
+            required
+            hint="Hanya siswa dari kelas wali Anda."
+          >
+            <select
+              value={selectedKelasId}
+              onChange={(e) => setSelectedKelasId(e.target.value)}
+              disabled={classes.length === 0}
+            >
+              {classes.length === 0 ? (
+                <option value="">Belum ada kelas wali</option>
+              ) : (
+                classes.map((k) => (
+                  <option key={k.id} value={String(k.id)}>
+                    {k.nama_kelas} · {k.siswas_count ?? 0} siswa
+                  </option>
+                ))
+              )}
             </select>
           </Field>
           <Field label="Tanggal">
-            <input value="6 November 2026" readOnly />
+            <input value={todayLabel} readOnly />
           </Field>
           <Field label="Pilih siswa" required>
-            <select>
-              <option>Salsabila Nur Aini · Belum tercatat</option>
+            <select
+              value={selectedSiswaId}
+              onChange={(e) => setSelectedSiswaId(e.target.value)}
+              disabled={classes.length === 0 || classStudents.length === 0}
+            >
+              {classes.length === 0 ? (
+                <option value="">Belum ada kelas wali</option>
+              ) : classStudents.length === 0 ? (
+                <option value="">Semua siswa di kelas ini sudah tercatat</option>
+              ) : (
+                classStudents.map((s) => (
+                  <option key={s.id} value={String(s.id)}>
+                    {s.nama} · Belum tercatat
+                  </option>
+                ))
+              )}
             </select>
           </Field>
         </div>
         <Field label="Status kehadiran" required>
           <div className="radio-line">
-            {["Sakit", "Izin", "Dispensasi", "Alpa"].map((x) => (
+            {(["Sakit", "Izin", "Dispensasi", "Alpa"] as const).map((x) => (
               <label key={x}>
-                <input type="radio" name="status" defaultChecked={x === "Sakit"} />
+                <input
+                  type="radio"
+                  name="status"
+                  checked={status === x}
+                  onChange={() => setStatus(x)}
+                />
                 {x}
               </label>
             ))}
@@ -4965,47 +5709,107 @@ function ManualPage() {
           <textarea maxLength={250} value={text} onChange={(e) => setText(e.target.value)} />
         </Field>
         <Notice>
-          Data dicatat untuk hari ini. Notifikasi WhatsApp orang tua akan masuk antrean otomatis.
+          Data dicatat untuk hari ini dan langsung tersimpan ke database.
         </Notice>
         <div className="form-actions">
           <Button to="/guru/dashboard">Batal</Button>
-          <Button
-            primary
-            onClick={() => {
-              toast("Absensi manual berhasil disimpan", "Status siswa telah diperbarui.");
-              nav("/guru/absensi");
-            }}
-          >
-            Simpan absensi
+          <Button primary disabled={!selectedSiswaId || saving} onClick={handleSubmit}>
+            {saving ? "Menyimpan..." : "Simpan absensi"}
           </Button>
         </div>
       </Card>
     </div>
   );
 }
+type ApiAbsensiRow = {
+  id: number;
+  siswa_id: number;
+  tanggal: string;
+  status: "Hadir" | "Sakit" | "Izin" | "Dispensasi" | "Alpa";
+  jam_masuk: string | null;
+  metode: "Scan QR" | "Manual";
+  keterangan: string | null;
+  siswa?: ApiSiswa;
+};
+
 function TodayPage() {
   const { toast } = useApp();
-  const [modal, setModal] = useState(false);
+  const [rows, setRows] = useState<ApiAbsensiRow[]>([]);
+  const [classes, setClasses] = useState<ApiKelas[]>([]);
+  const [tanggal, setTanggal] = useState(() => new Date().toISOString().slice(0, 10));
+  const [kelasId, setKelasId] = useState("");
+  const [statusFilter, setStatusFilter] = useState("Semua");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [target, setTarget] = useState<ApiAbsensiRow | null>(null);
+  const [newStatus, setNewStatus] = useState<"Hadir" | "Sakit" | "Izin" | "Dispensasi" | "Alpa">("Izin");
   const [reason, setReason] = useState("");
-  const [corrected, setCorrected] = useState(false);
-  const rows = [
-    ["Aditya Pratama", "0132456701", "Hadir", "06.52 WIB", "Scan QR"],
-    ["Aisyah Putri Ramadhani", "0132456702", "Hadir", "06.54 WIB", "Scan QR"],
-    ["Bagas Dwi Saputra", "0132456703", "Sakit", "—", "Konfirmasi orang tua"],
-    ["Citra Ayu Lestari", "0132456704", "Izin", "—", "Keperluan keluarga"],
-    [
-      "Farhan Maulana",
-      "0132456706",
-      corrected ? "Izin" : "Alpa",
-      "—",
-      corrected ? "Koreksi guru" : "Tanpa keterangan",
-    ],
-  ];
+  const [saving, setSaving] = useState(false);
+
+  const loadData = async (tgl = tanggal, kId = kelasId) => {
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ tanggal: tgl });
+      if (kId) params.set("kelas_id", kId);
+      const [todayRes, kelasRows] = await Promise.all([
+        api<{ data: ApiAbsensiRow[] }>(`/absensi/today?${params.toString()}`),
+        loadAllowedClasses(),
+      ]);
+      setRows(todayRes.data || []);
+      setClasses(kelasRows);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadData(tanggal, kelasId);
+  }, [tanggal, kelasId]);
+
+  const filtered = rows.filter((r) => {
+    const matchStatus = statusFilter === "Semua" || r.status === statusFilter;
+    const q = search.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      (r.siswa?.nama || "").toLowerCase().includes(q) ||
+      (r.siswa?.nisn || "").includes(q);
+    return matchStatus && matchSearch;
+  });
+
+  const countStatus = (st: ApiAbsensiRow["status"]) =>
+    rows.filter((r) => r.status === st).length;
+
+  const submitKoreksi = async () => {
+    if (!target || !reason.trim() || saving) return;
+    setSaving(true);
+    try {
+      await api(`/absensi/${target.id}/koreksi`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: newStatus, alasan: reason.trim() }),
+      });
+      toast(
+        "Koreksi absensi disimpan",
+        `Status ${target.siswa?.nama || "siswa"} diubah menjadi ${newStatus}.`,
+      );
+      setTarget(null);
+      setReason("");
+      await loadData(tanggal, kelasId);
+    } catch (err) {
+      toast("Gagal menyimpan koreksi", errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="page-stack">
       <PageIntro
         title="Absensi hari ini"
-        subtitle="Pantau dan koreksi kehadiran siswa pada kelas yang Anda ampu."
+        subtitle="Pantau dan koreksi kehadiran siswa dari data nyata di database."
         actions={
           <>
             <Button to="/guru/manual">Input manual</Button>
@@ -5015,24 +5819,67 @@ function TodayPage() {
           </>
         }
       />
-      <FilterPanel />
+      <Card className="filter-panel daily">
+        <Field label="Tanggal">
+          <input
+            type="date"
+            value={tanggal}
+            onChange={(e) => setTanggal(e.target.value)}
+          />
+        </Field>
+        <Field label="Kelas">
+          <select value={kelasId} onChange={(e) => setKelasId(e.target.value)}>
+            <option value="">Semua kelas</option>
+            {classes.map((k) => (
+              <option key={k.id} value={String(k.id)}>
+                {k.nama_kelas}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Status">
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="Semua">Semua status</option>
+            <option value="Hadir">Hadir</option>
+            <option value="Sakit">Sakit</option>
+            <option value="Izin">Izin</option>
+            <option value="Dispensasi">Dispensasi</option>
+            <option value="Alpa">Alpa</option>
+          </select>
+        </Field>
+        <Button primary onClick={() => void loadData(tanggal, kelasId)}>
+          <Icon name="filter" />
+          Muat ulang
+        </Button>
+      </Card>
+      {error && (
+        <Notice type="error" title="Gagal memuat absensi">
+          {error}
+        </Notice>
+      )}
       <div className="kpi-grid six">
-        <KPI label="Total siswa" value="32" sub="Kelas VII A" />
-        <KPI label="Hadir" value="27" sub="84,4% siswa" />
-        <KPI label="Sakit" value="1" sub="Konfirmasi orang tua" />
-        <KPI label="Izin" value={corrected ? 2 : 1} sub="Keperluan keluarga" />
-        <KPI label="Dispensasi" value="1" sub="Kegiatan sekolah" />
-        <KPI label="Alpa" value={corrected ? 1 : 2} sub="Tanpa keterangan" />
+        <KPI label="Total tercatat" value={rows.length} sub={formatTanggal(tanggal)} />
+        <KPI label="Hadir" value={countStatus("Hadir")} sub="Scan QR / koreksi" />
+        <KPI label="Sakit" value={countStatus("Sakit")} sub="Input guru" />
+        <KPI label="Izin" value={countStatus("Izin")} sub="Input guru" />
+        <KPI label="Dispensasi" value={countStatus("Dispensasi")} sub="Kegiatan sekolah" />
+        <KPI label="Alpa" value={countStatus("Alpa")} sub="Tanpa keterangan" />
       </div>
       <Notice>
         Jam masuk untuk status Sakit, Izin, Dispensasi, dan Alpa ditampilkan —. Gunakan Koreksi
-        untuk mengubah data; alasan wajib dicatat.
+        untuk mengubah data; alasan wajib dicatat ke riwayat.
       </Notice>
       <Card className="table-card">
         <SectionTitle
           title="Daftar kehadiran siswa"
-          subtitle="VII A · 32 siswa · Jumat, 6 November 2026"
-          action={<input placeholder="Cari nama atau NISN" />}
+          subtitle={`${filtered.length} catatan · ${formatTanggal(tanggal)}`}
+          action={
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nama atau NISN"
+            />
+          }
         />
         <table>
           <thead>
@@ -5046,40 +5893,66 @@ function TodayPage() {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              <tr key={r[0]}>
-                <td>
-                  <b>{r[0]}</b>
-                  <small>{r[1]}</small>
-                </td>
-                <td>VII A</td>
-                <td>
-                  <Badge status={r[2]}>{r[2]}</Badge>
-                </td>
-                <td>{r[3]}</td>
-                <td>{r[4]}</td>
-                <td>
-                  <button className="link-button" onClick={() => setModal(true)}>
-                    Koreksi
-                  </button>
-                </td>
+            {loading && (
+              <tr>
+                <td colSpan={6}>Memuat data absensi…</td>
               </tr>
-            ))}
+            )}
+            {!loading && filtered.length === 0 && (
+              <tr>
+                <td colSpan={6}>Belum ada catatan absensi pada tanggal ini.</td>
+              </tr>
+            )}
+            {!loading &&
+              filtered.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <b>{r.siswa?.nama ?? "—"}</b>
+                    <small>{r.siswa?.nisn ?? "—"}</small>
+                  </td>
+                  <td>{r.siswa?.kelas?.nama_kelas ?? "—"}</td>
+                  <td>
+                    <Badge status={r.status}>{r.status}</Badge>
+                  </td>
+                  <td>{r.jam_masuk ? `${r.jam_masuk.slice(0, 5)} WIB` : "—"}</td>
+                  <td>{r.keterangan || r.metode}</td>
+                  <td>
+                    <button
+                      className="link-button"
+                      onClick={() => {
+                        setTarget(r);
+                        setNewStatus(r.status);
+                        setReason("");
+                      }}
+                    >
+                      Koreksi
+                    </button>
+                  </td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </Card>
-      {modal && (
-        <Modal title="Koreksi absensi" onClose={() => setModal(false)}>
+      {target && (
+        <Modal title="Koreksi absensi" onClose={() => setTarget(null)}>
           <p>
-            <b>Farhan Maulana</b> · NISN 0132456706 · VII A<br />6 November 2026 · Jam masuk —
+            <b>{target.siswa?.nama}</b> · NISN {target.siswa?.nisn} ·{" "}
+            {target.siswa?.kelas?.nama_kelas ?? "—"}
+            <br />
+            {formatTanggal(target.tanggal)} · Jam masuk{" "}
+            {target.jam_masuk ? `${target.jam_masuk.slice(0, 5)} WIB` : "—"}
           </p>
-          <Description rows={[["Status saat ini", corrected ? "Izin" : "Alpa"]]} />
+          <Description rows={[["Status saat ini", target.status]]} />
           <Field label="Status baru" required>
-            <select>
-              <option>Izin</option>
-              <option>Sakit</option>
-              <option>Dispensasi</option>
-              <option>Alpa</option>
+            <select
+              value={newStatus}
+              onChange={(e) => setNewStatus(e.target.value as ApiAbsensiRow["status"])}
+            >
+              <option value="Hadir">Hadir</option>
+              <option value="Izin">Izin</option>
+              <option value="Sakit">Sakit</option>
+              <option value="Dispensasi">Dispensasi</option>
+              <option value="Alpa">Alpa</option>
             </select>
           </Field>
           <Field
@@ -5093,21 +5966,14 @@ function TodayPage() {
               placeholder="Tuliskan alasan koreksi..."
             />
           </Field>
-          <Notice>
-            Perubahan Alpa → Izin tidak menambahkan jam masuk. Data awal tetap tersimpan.
-          </Notice>
           <div className="modal-actions">
-            <Button onClick={() => setModal(false)}>Batal</Button>
+            <Button onClick={() => setTarget(null)}>Batal</Button>
             <button
-              disabled={!reason.trim()}
+              disabled={!reason.trim() || saving}
               className="btn primary"
-              onClick={() => {
-                setCorrected(true);
-                setModal(false);
-                toast("Koreksi absensi disimpan", "Status Farhan Maulana diubah menjadi Izin.");
-              }}
+              onClick={submitKoreksi}
             >
-              Simpan koreksi
+              {saving ? "Menyimpan..." : "Simpan koreksi"}
             </button>
           </div>
         </Modal>
@@ -5889,9 +6755,16 @@ function MasterTeacherForm({ edit, teacherId }: { edit: boolean; teacherId?: num
   const [status, setStatus] = useState("Aktif");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [kelasDiampu, setKelasDiampu] = useState<number[]>([]);
+  const [waliKelasId, setWaliKelasId] = useState("");
   const [error, setError] = useState("");
+  const [emailError, setEmailError] = useState("");
   const [saving, setSaving] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const nipRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     apiList<ApiKelas>("/kelas")
@@ -5909,28 +6782,38 @@ function MasterTeacherForm({ edit, teacherId }: { edit: boolean; teacherId?: num
         setGender(data.user?.jenis_kelamin ?? "L");
         setPhone(data.user?.no_whatsapp ?? "");
         setStatus(data.user?.status ?? "Aktif");
-        setKelasDiampu((data.kelas_diampu ?? []).map((k) => k.id));
+        setWaliKelasId(data.kelas_wali?.[0] ? String(data.kelas_wali[0].id) : "");
       })
       .catch((e) => setError(errorMessage(e)));
   }, [edit, teacherId]);
 
-  const toggleClass = (id: number) => {
-    setKelasDiampu((items) =>
-      items.includes(id) ? items.filter((x) => x !== id) : [...items, id],
-    );
-  };
-
   const save = async () => {
-    if (!name.trim() || !email.trim() || !phone.trim()) {
+    // Ambil nilai langsung dari input. Ini menangkap isian autofill browser yang
+    // tidak memicu onChange React, sehingga re-render saat error tidak mengosongkan form.
+    const domName = nameRef.current?.value ?? name;
+    const domEmail = emailRef.current?.value ?? email;
+    const domNip = nipRef.current?.value ?? nip;
+    const domPhone = phoneRef.current?.value ?? phone;
+    const domPassword = passwordRef.current?.value ?? password;
+    const domConfirm = confirmRef.current?.value ?? confirm;
+
+    setName(domName);
+    setEmail(domEmail);
+    setNip(domNip);
+    setPhone(domPhone);
+    setPassword(domPassword);
+    setConfirm(domConfirm);
+
+    if (!domName.trim() || !domEmail.trim() || !domPhone.trim()) {
       setError("Nama, email, dan WhatsApp wajib diisi.");
       return;
     }
     if (!edit) {
-      if (password.length < 8) {
+      if (domPassword.length < 8) {
         setError("Kata sandi awal minimal 8 karakter.");
         return;
       }
-      if (password !== confirm) {
+      if (domPassword !== domConfirm) {
         setError("Konfirmasi kata sandi harus sama dengan kata sandi awal.");
         return;
       }
@@ -5938,17 +6821,18 @@ function MasterTeacherForm({ edit, teacherId }: { edit: boolean; teacherId?: num
 
     setSaving(true);
     setError("");
+    setEmailError("");
     try {
       const payload: Record<string, unknown> = {
-        name: name.trim(),
-        email: email.trim(),
-        no_whatsapp: phone.trim(),
+        name: domName.trim(),
+        email: domEmail.trim(),
+        no_whatsapp: domPhone.trim(),
         jenis_kelamin: gender,
-        nip: nip.trim() || null,
-        kelas_diampu: kelasDiampu,
+        nip: domNip.trim() || null,
+        wali_kelas_id: waliKelasId ? Number(waliKelasId) : null,
       };
       if (edit) payload.status = status;
-      else payload.password = password;
+      else payload.password = domPassword;
 
       const res = await api<{ message: string }>(edit ? `/gurus/${teacherId}` : "/gurus", {
         method: edit ? "PUT" : "POST",
@@ -5957,7 +6841,19 @@ function MasterTeacherForm({ edit, teacherId }: { edit: boolean; teacherId?: num
       toast(edit ? "Data guru berhasil diperbarui" : "Data guru berhasil disimpan", res.message);
       navigate("/operator/guru");
     } catch (e) {
-      setError(errorMessage(e));
+      const emailMessage = e instanceof ApiError ? e.errors?.email?.[0] : undefined;
+      const emailTaken = !!emailMessage && /taken|digunakan|unique/i.test(emailMessage);
+
+      if (emailTaken) {
+        // Hanya kosongkan kolom email; isian lain tetap dipertahankan.
+        setEmailError("Email sudah digunakan. Silakan gunakan email lain.");
+        setEmail("");
+        emailRef.current?.focus();
+      } else if (emailMessage) {
+        setEmailError(emailMessage);
+      } else {
+        setError(errorMessage(e));
+      }
     } finally {
       setSaving(false);
     }
@@ -5981,10 +6877,10 @@ function MasterTeacherForm({ edit, teacherId }: { edit: boolean; teacherId?: num
           <SectionTitle title="Identitas dan akun guru" subtitle="Kolom bertanda * wajib diisi." />
           <div className="form-grid">
             <Field label="Nama lengkap" required>
-              <input value={name} onChange={(e) => setName(e.target.value)} />
+              <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
             <Field label="NIP" hint="18 digit angka. Kosongkan jika belum memiliki NIP.">
-              <input value={nip} onChange={(e) => setNip(e.target.value)} />
+              <input ref={nipRef} value={nip} onChange={(e) => setNip(e.target.value)} />
             </Field>
             <Field label="Jenis kelamin" required>
               <select value={gender} onChange={(e) => setGender(e.target.value as "L" | "P")}>
@@ -5993,10 +6889,24 @@ function MasterTeacherForm({ edit, teacherId }: { edit: boolean; teacherId?: num
               </select>
             </Field>
             <Field label="WhatsApp" required hint="Nomor aktif, diawali 08 atau 628.">
-              <input value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <input ref={phoneRef} value={phone} onChange={(e) => setPhone(e.target.value)} />
             </Field>
-            <Field label="Email (untuk masuk)" required>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Field
+              label="Email (untuk masuk)"
+              required
+              error={!!emailError}
+              hint={emailError || undefined}
+            >
+              <input
+                ref={emailRef}
+                type="email"
+                value={email}
+                className={emailError ? "error-input" : ""}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (emailError) setEmailError("");
+                }}
+              />
             </Field>
             {!edit && (
               <>
@@ -6006,6 +6916,7 @@ function MasterTeacherForm({ edit, teacherId }: { edit: boolean; teacherId?: num
                   hint="Minimal 8 karakter, kombinasi huruf dan angka."
                 >
                   <input
+                    ref={passwordRef}
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -6013,6 +6924,7 @@ function MasterTeacherForm({ edit, teacherId }: { edit: boolean; teacherId?: num
                 </Field>
                 <Field label="Konfirmasi kata sandi" required hint="Harus sama dengan kata sandi awal.">
                   <input
+                    ref={confirmRef}
                     type="password"
                     value={confirm}
                     onChange={(e) => setConfirm(e.target.value)}
@@ -6028,24 +6940,31 @@ function MasterTeacherForm({ edit, teacherId }: { edit: boolean; teacherId?: num
                 </select>
               </Field>
             )}
-            <Field label="Kelas diampu" hint="Guru dapat mencatat absensi di kelas ini.">
-              <div className="flex flex-wrap gap-3">
-                {classes.map((k) => (
-                  <label className="check" key={k.id}>
-                    <input
-                      type="checkbox"
-                      checked={kelasDiampu.includes(k.id)}
-                      onChange={() => toggleClass(k.id)}
-                    />{" "}
-                    {k.nama_kelas}
-                  </label>
-                ))}
-              </div>
+            <Field
+              label="Wali kelas"
+              hint="Hanya kelas wali yang dapat diisi absensinya. Satu guru satu kelas."
+            >
+              <select value={waliKelasId} onChange={(e) => setWaliKelasId(e.target.value)}>
+                <option value="">Belum ditetapkan</option>
+                {classes.map((k) => {
+                  const occupiedByOther =
+                    k.wali_kelas_id &&
+                    String(k.wali_kelas_id) !== String(teacherId ?? "");
+                  return (
+                    <option key={k.id} value={k.id}>
+                      {k.nama_kelas}
+                      {occupiedByOther
+                        ? ` · wali saat ini: ${k.wali_kelas?.user?.name ?? "guru lain"}`
+                        : ""}
+                    </option>
+                  );
+                })}
+              </select>
             </Field>
           </div>
-          <Notice title="Wali kelas dan kelas diampu">
-            Wali kelas otomatis dapat mengakses kelasnya. Atur lewat menu Data kelas setelah data
-            guru disimpan.
+          <Notice title="Wali kelas dan akses absensi">
+            Wali kelas bertanggung jawab atas absensi kelasnya. Guru hanya dapat mencatat absensi
+            untuk kelas yang ditetapkan di kolom <b>Wali kelas</b>.
           </Notice>
           <div className="form-actions">
             <Button to="/operator/guru">Batal</Button>
@@ -6389,7 +7308,7 @@ function MasterClassForm({ edit, classId }: { edit: boolean; classId?: number })
                 <small>Guru aktif · Wali kelas {name || "—"}</small>
               </span>
             </span>
-            <p>Guru pengampu diatur lewat Data guru, pada field Kelas diampu.</p>
+            <p>Wali kelas diatur lewat Data guru, pada kolom Wali kelas.</p>
             <Link to="/operator/guru">Buka Data guru →</Link>
           </Card>
           <Notice type="warning" title="Satu guru, satu wali kelas">

@@ -1,4 +1,5 @@
 {
+  "title": "Absensi QR SMP Negeri 2 Kwadungan",
   "description": "Mengelola absensi siswa berbasis QR untuk operator sekolah dan guru, dengan rekap kehadiran, kartu siswa, impor data, dan notifikasi orang tua.",
   "robots": {
     "index": false

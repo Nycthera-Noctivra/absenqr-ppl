@@ -7,6 +7,7 @@ use App\Models\KartuQr;
 use App\Models\Siswa;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class SiswaController extends Controller
 {
@@ -54,8 +55,11 @@ class SiswaController extends Controller
 
         // Otomatis buatkan kode QR unik untuk siswa baru
         KartuQr::create([
-            'siswa_id' => $siswa->id,
-            'kode_qr'  => 'SMPN2-' . $siswa->nis,
+            'siswa_id'       => $siswa->id,
+            'kode_qr'        => 'SMPN2-' . $siswa->nis,
+            'qr_token'       => (string) Str::uuid(),
+            'qr_active'      => true,
+            'tanggal_dibuat' => now(),
         ]);
 
         return response()->json([

@@ -2022,14 +2022,16 @@ dd {
   color: #8a5700;
 }
 .scan-result.invalid .result-icon,
-.scan-result.denied .result-icon {
+.scan-result.denied .result-icon,
+.scan-result.forbidden .result-icon {
   background: #fef2f2;
   color: #b91c1c;
 }
 .student-result {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr;
   align-items: center;
-  gap: 14px;
+  gap: 10px 14px;
   text-align: left;
   padding: 18px;
   margin: 22px 0;
@@ -2037,7 +2039,11 @@ dd {
   border-radius: 8px;
 }
 .student-result > span:nth-child(2) {
-  flex: 1;
+  min-width: 0;
+}
+.student-result > .badge {
+  grid-column: 1 / -1;
+  justify-self: center;
 }
 .large-number {
   font-size: 42px;
