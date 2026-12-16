@@ -20,6 +20,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/qr', [QrController::class, 'index']);
     Route::post('/qr/generate', [QrController::class, 'generate']);
 
+    // Import Siswa
+    Route::post('/siswas/import/preview', [SiswaController::class, 'importPreview']);
+    Route::post('/siswas/import', [SiswaController::class, 'import']);
+
     // Master Data
     Route::apiResource('siswas', SiswaController::class);
     Route::apiResource('kelas', KelasController::class)->parameters(['kelas' => 'kelas']);
