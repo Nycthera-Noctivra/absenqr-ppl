@@ -82,19 +82,6 @@ const classRows = [
   ["IX C", "Wahyu Hidayat", 29, 0, 1, 1, 1, "90,6%"],
 ];
 
-const teacherRows = [
-  ["Budi Santoso", "197805122005011003", "0812 3456 7811", "VII A"],
-  ["Sri Wahyuni", "198209182008012006", "0857 2345 8912", "VII B"],
-  ["Agus Setiawan", "198103152006041005", "0813 4567 8913", "VII C"],
-  ["Dewi Lestari", "198504212009032004", "0821 5678 9014", "VIII A"],
-  ["Eko Prasetyo", "198007102005011007", "0856 6789 0115", "VIII B"],
-  ["Siti Aminah", "198307262008012009", "0812 7890 1216", "VIII C"],
-  ["Rudi Hartono", "197909122004011002", "0858 8901 2317", "IX A"],
-  ["Nur Aisyah", "198601112010012003", "0813 9012 3418", "IX B"],
-  ["Wahyu Hidayat", "198205142007011008", "0822 0123 4519", "IX C"],
-  ["Ratna Puspita", "198709182011012005", "0857 1234 5620", "—"],
-];
-
 type AppContextType = {
   role: Role;
   setRole: (role: Role) => void;
@@ -1241,607 +1228,6 @@ function Breadcrumb({ items }: { items: string[] }) {
     </div>
   );
 }
-function StudentsPage() {
-  const { pathname } = useLocation();
-  const { students, setStudents, toast, academic, role } = useApp();
-  const canManage = role === "operator";
-  const navigate = useNavigate();
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("Aktif");
-  const [periodFilter, setPeriodFilter] = useState(academic.year);
-  const [deleteStudent, setDeleteStudent] = useState<Student | null>(null);
-  if (pathname.endsWith("/baru") || pathname.endsWith("/ubah"))
-    return canManage ? (
-      <StudentForm edit={pathname.endsWith("/ubah")} />
-    ) : (
-      <Navigate to="/operator/siswa" replace />
-    );
-  const detail = pathname.match(/\/siswa\/(\d+)$/);
-  if (detail) {
-    const s = students.find((x) => x.id === Number(detail[1])) || students[0];
-    return (
-      <div className="page-stack">
-        <Breadcrumb items={["Beranda", "Data siswa", "Detail siswa"]} />
-        <PageIntro
-          title="Detail siswa"
-          subtitle="Informasi identitas, kelas, dan kontak wali siswa."
-          actions={
-            <>
-              <Button to="/operator/siswa">Kembali</Button>
-              {canManage && (
-                <Button primary to={`/operator/siswa/${s.id}/ubah`}>
-                  Ubah siswa
-                </Button>
-              )}
-            </>
-          }
-        />
-        <Card className="profile-card">
-          <div className="profile-head">
-            <span className="avatar large">{initials(s.name)}</span>
-            <div>
-              <h2>{s.name}</h2>
-              <p>NIS 2607001 · NISN {s.nisn}</p>
-              <Badge>Aktif</Badge> <Badge status="izin">{s.className}</Badge>
-            </div>
-          </div>
-          <div className="detail-grid">
-            <div>
-              <h3>Identitas siswa</h3>
-              <Description
-                rows={[
-                  ["NIS", "2607001"],
-                  ["NISN", s.nisn],
-                  ["Nama lengkap", s.name],
-                  ["Jenis kelamin", s.gender === "L" ? "Laki-laki" : "Perempuan"],
-                  ["Kelas", s.className],
-                  ["Wali kelas", "Budi Santoso"],
-                ]}
-              />
-            </div>
-            <div>
-              <h3>Kontak wali</h3>
-              <Description
-                rows={[
-                  ["Nama wali", "Agus Pratama"],
-                  ["WhatsApp wali", s.phone],
-                ]}
-              />
-              <Notice type="success">Nomor WhatsApp wali sudah lengkap</Notice>
-            </div>
-          </div>
-        </Card>
-        <Notice>
-          Periksa kembali data sebelum melakukan perubahan. Setiap perubahan dicatat oleh sistem.
-        </Notice>
-      </div>
-    );
-  }
-  const statusFor = (student: Student) =>
-    student.id === 8 ? "Lulus" : student.id === 10 ? "Pindah-Keluar" : "Aktif";
-  const filtered = students.filter(
-    (s) =>
-      (s.name.toLowerCase().includes(query.toLowerCase()) || studentNis(s).includes(query)) &&
-      (statusFilter === "Semua" || statusFor(s) === statusFilter),
-  );
-  const archiveMode = periodFilter !== academic.year;
-  return (
-    <div className="page-stack">
-      <Breadcrumb items={["Beranda", "Data siswa"]} />
-      <PageIntro
-        title="Data siswa"
-        subtitle="Kelola data siswa, kelas, dan kontak WhatsApp orang tua."
-        actions={
-          canManage ? (
-            <>
-              <Button to="/operator/impor">Impor Excel</Button>
-              <Button primary to="/operator/siswa/baru">
-                Tambah siswa
-              </Button>
-            </>
-          ) : (
-            <Badge status="archive">Hanya baca · Operator</Badge>
-          )
-        }
-      />
-      <Card className="summary-strip">
-        <b>288 siswa aktif</b>
-        <span>9 kelas · VII A–IX C</span>
-        <span>Tahun ajaran {periodFilter}</span>
-        <Badge status={archiveMode ? "archive" : "active"}>
-          {archiveMode ? "Arsip · hanya baca" : "Periode aktif"}
-        </Badge>
-      </Card>
-      <Card className="filterbar">
-        <div className="input-wrap search">
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari nama atau NIS siswa..."
-          />
-          <Icon name="users" />
-        </div>
-        <select>
-          <option>Semua kelas</option>
-        </select>
-        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-          <option>Semua</option>
-          <option>Aktif</option>
-          <option>Lulus</option>
-          <option>Pindah-Keluar</option>
-        </select>
-        <select value={periodFilter} onChange={(event) => setPeriodFilter(event.target.value)}>
-          <option>{academic.year}</option>
-          <option>2026 / 2027</option>
-          <option>2025 / 2026</option>
-        </select>
-        <Button to="/operator/kartu">Cetak QR</Button>
-      </Card>
-      <Card className="table-card">
-        <table>
-          <thead>
-            <tr>
-              <th>Nama siswa</th>
-              <th>NIS</th>
-              <th>Kelas</th>
-              <th>Jenis kelamin</th>
-              <th>WhatsApp orang tua</th>
-              <th>Status</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((s) => (
-              <tr key={s.id}>
-                <td>
-                  <Link className="person" to={`/operator/siswa/${s.id}`}>
-                    <span className="avatar small">{initials(s.name)}</span>
-                    <b>{s.name}</b>
-                  </Link>
-                </td>
-                <td>{studentNis(s)}</td>
-                <td>{s.className}</td>
-                <td>{s.gender === "L" ? "Laki-laki" : "Perempuan"}</td>
-                <td>{s.phone}</td>
-                <td>
-                  <Badge status={statusFor(s) === "Aktif" ? "active" : "archive"}>
-                    {statusFor(s)}
-                  </Badge>
-                </td>
-                <td>
-                  <div className="row-actions">
-                    <Link to={`/operator/siswa/${s.id}`}>
-                      <Icon name="eye" />
-                    </Link>
-                    {!archiveMode && canManage && (
-                      <>
-                        <Link to={`/operator/siswa/${s.id}/ubah`}>
-                          <Icon name="edit" />
-                        </Link>
-                        <button onClick={() => setDeleteStudent(s)}>
-                          <Icon name="trash" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="table-footer">
-          <span>Menampilkan 1–{filtered.length} dari 288 siswa</span>
-          <span className="pagination">
-            <button>‹</button>
-            <b>1</b>
-            <button>2</button>
-            <button>3</button>
-            <span>…</span>
-            <button>29</button>
-          </span>
-        </div>
-      </Card>
-      <div className="privacy">
-        <Icon name="shield" />
-        Data sekolah hanya dapat diakses oleh petugas yang berwenang. Jaga kerahasiaan data pribadi.
-      </div>
-      {deleteStudent && (
-        <Modal title="Hapus data siswa?" onClose={() => setDeleteStudent(null)}>
-          <p>
-            Anda akan menghapus <b>{deleteStudent.name}</b> dari daftar siswa aktif. Kartu dan QR
-            siswa tidak dapat digunakan lagi. Riwayat absensi tetap tersimpan.
-          </p>
-          <Notice type="error">
-            Tindakan ini tidak dapat dibatalkan. Pastikan siswa yang dipilih sudah benar.
-          </Notice>
-          <div className="modal-actions">
-            <Button onClick={() => setDeleteStudent(null)}>Batal</Button>
-            <Button
-              danger
-              onClick={() => {
-                setStudents((x) => x.filter((s) => s.id !== deleteStudent.id));
-                toast(
-                  "Data siswa berhasil dihapus",
-                  `${deleteStudent.name} dihapus dari daftar aktif.`,
-                );
-                setDeleteStudent(null);
-                navigate("/operator/siswa");
-              }}
-            >
-              Ya, hapus siswa
-            </Button>
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
-}
-
-function StudentForm({ edit }: { edit: boolean }) {
-  const { students, setStudents, toast } = useApp();
-  const navigate = useNavigate();
-  const existing = students[0];
-  const [name, setName] = useState(edit ? existing.name : "");
-  const [nisn, setNisn] = useState(edit ? existing.nisn : "");
-  const [phone, setPhone] = useState(edit ? existing.phone : "");
-  const [error, setError] = useState(false);
-  const save = () => {
-    if (!/^\d{10}$/.test(nisn) || !/^\d[\d\s]{9,17}$/.test(phone)) {
-      setError(true);
-      return;
-    }
-    if (edit) setStudents((v) => v.map((s, i) => (i === 0 ? { ...s, name, nisn, phone } : s)));
-    else
-      setStudents((v) => [
-        ...v,
-        { id: Date.now(), name, nis: "", nisn, className: "VII A", kelasId: 0, gender: "L", phone, namaWali: "—", status: "Aktif" },
-      ]);
-    toast(edit ? "Data siswa berhasil diperbarui" : "Siswa baru berhasil ditambahkan");
-    navigate("/operator/siswa");
-  };
-  return (
-    <div className="page-stack">
-      <Breadcrumb items={["Beranda", "Data siswa", edit ? "Ubah siswa" : "Tambah siswa"]} />
-      <PageIntro
-        title={edit ? "Ubah siswa" : "Tambah siswa"}
-        subtitle={
-          edit
-            ? "Perbarui data Aditya Pratama. Perubahan berlaku setelah disimpan."
-            : "Lengkapi identitas siswa dan kontak wali untuk mulai mencatat kehadiran."
-        }
-      />
-      {error && (
-        <Notice type="warning" title="Periksa kembali 2 kolom">
-          NISN dan WhatsApp wali belum sesuai ketentuan.
-        </Notice>
-      )}
-      <div className="form-layout">
-        <Card>
-          <SectionTitle
-            title={edit ? "Data siswa" : "Data siswa baru"}
-            subtitle="Kolom bertanda * wajib diisi."
-          />
-          <div className="form-grid">
-            <Field label="NIS" required>
-              <input defaultValue={edit ? "2607001" : ""} />
-            </Field>
-            <Field
-              label="NISN"
-              required
-              hint="NISN harus terdiri dari 10 digit angka."
-              error={error}
-            >
-              <input
-                className={error ? "error-input" : ""}
-                value={nisn}
-                onChange={(e) => setNisn(e.target.value)}
-              />
-            </Field>
-            <Field label="Nama lengkap" required>
-              <input value={name} onChange={(e) => setName(e.target.value)} />
-            </Field>
-            <Field label="Kelas" required>
-              <select>
-                <option>VII A</option>
-                <option>VII B</option>
-              </select>
-            </Field>
-            <Field label="Jenis kelamin" required>
-              <select>
-                <option>Laki-laki</option>
-                <option>Perempuan</option>
-              </select>
-            </Field>
-            {edit && (
-              <Field label="Status siswa" required>
-                <select>
-                  <option>Aktif</option>
-                  <option>Nonaktif</option>
-                </select>
-              </Field>
-            )}
-          </div>
-          <h3>Kontak wali</h3>
-          <div className="form-grid">
-            <Field label="Nama wali" required>
-              <input defaultValue={edit ? "Agus Pratama" : ""} />
-            </Field>
-            <Field
-              label="WhatsApp wali"
-              required
-              hint="Masukkan nomor aktif, 10–15 digit."
-              error={error}
-            >
-              <input
-                className={error ? "error-input" : ""}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
-            </Field>
-          </div>
-          <div className="form-actions">
-            <Button to="/operator/siswa">Batal</Button>
-            <Button primary onClick={save}>
-              {edit ? "Simpan perubahan" : "Simpan siswa"}
-            </Button>
-          </div>
-        </Card>
-        <aside className="side-stack">
-          <Card>
-            <h2>{edit ? "Siswa yang diubah" : "Penempatan siswa"}</h2>
-            {edit ? (
-              <div className="person">
-                <span className="avatar">AP</span>
-                <div>
-                  <b>Aditya Pratama</b>
-                  <p>NIS 2607001 · VII A</p>
-                </div>
-              </div>
-            ) : (
-              <Description
-                rows={[
-                  ["Tahun ajaran", "2026 / 2027"],
-                  ["Status awal", "Aktif"],
-                ]}
-              />
-            )}
-            <Notice>Gunakan data yang benar dan sesuai dokumen sekolah.</Notice>
-          </Card>
-          <Notice title="Menambah banyak siswa?">
-            Gunakan Impor Excel untuk menambahkan data sekaligus.
-          </Notice>
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-function TeachersPage() {
-  const path = useLocation().pathname;
-  const { role } = useApp();
-  if (path.endsWith("/baru") || path.endsWith("/ubah"))
-    return role === "operator" ? (
-      <TeacherForm edit={path.endsWith("/ubah")} />
-    ) : (
-      <Navigate to="/operator/guru" replace />
-    );
-  return <DirectoryPage type="guru" />;
-}
-function ClassesPage() {
-  const path = useLocation().pathname;
-  const { role } = useApp();
-  if (path.endsWith("/baru") || path.endsWith("/ubah"))
-    return role === "operator" ? (
-      <ClassForm edit={path.endsWith("/ubah")} />
-    ) : (
-      <Navigate to="/operator/kelas" replace />
-    );
-  return <DirectoryPage type="kelas" />;
-}
-function DirectoryPage({ type }: { type: "guru" | "kelas" }) {
-  const isTeacher = type === "guru";
-  const { toast, academic, role } = useApp();
-  const canManage = role === "operator";
-  const [deletedRows, setDeletedRows] = useState<string[]>([]);
-  const [classPeriod, setClassPeriod] = useState(academic.year);
-  const [deleteTarget, setDeleteTarget] = useState<{
-    name: string;
-    detail: string;
-  } | null>(null);
-  const visibleTeacherRows = teacherRows.filter((row) => !deletedRows.includes(row[0]));
-  const visibleClassRows = classRows.filter((row) => !deletedRows.includes(String(row[0])));
-  const visibleCount = isTeacher ? visibleTeacherRows.length : visibleClassRows.length;
-  const classArchiveMode = !isTeacher && classPeriod !== academic.year;
-
-  const confirmDelete = () => {
-    if (!deleteTarget) return;
-    setDeletedRows((rows) => [...rows, deleteTarget.name]);
-    toast(
-      isTeacher ? "Data guru berhasil dihapus" : "Data kelas berhasil dihapus",
-      `${deleteTarget.name} dihapus dari daftar ${isTeacher ? "guru" : "kelas"}.`,
-    );
-    setDeleteTarget(null);
-  };
-
-  return (
-    <div className="page-stack">
-      <Breadcrumb items={["Beranda", isTeacher ? "Data guru" : "Data kelas"]} />
-      <PageIntro
-        title={isTeacher ? "Data guru" : "Data kelas"}
-        subtitle={
-          isTeacher
-            ? "Kelola data guru, akun masuk, dan penugasan wali kelas."
-            : "Kelola kelas dan wali kelas pada tahun ajaran aktif."
-        }
-        actions={
-          <>
-            <Button>Ekspor</Button>
-            {canManage ? (
-              <Button primary to={`/operator/${type}/baru`}>
-                Tambah {type}
-              </Button>
-            ) : (
-              <Badge status="archive">Hanya baca · Operator</Badge>
-            )}
-          </>
-        }
-      />
-      <div className="kpi-grid three">
-        <KPI
-          label={isTeacher ? "Total guru" : "Kelas aktif"}
-          value={isTeacher ? 18 - deletedRows.length : 9 - deletedRows.length}
-          sub={isTeacher ? "Terdaftar di sekolah" : "3 kelas di setiap tingkat"}
-        />
-        <KPI
-          label={isTeacher ? "Guru aktif" : "Siswa terdaftar"}
-          value={isTeacher ? 18 - deletedRows.length : 288 - deletedRows.length * 32}
-          sub={isTeacher ? "Tahun ajaran 2026 / 2027" : "32 siswa per kelas"}
-        />
-        <KPI
-          label="Wali kelas"
-          value={isTeacher ? 9 : "9 / 9"}
-          sub={isTeacher ? "Mendampingi kelas VII A–IX C" : "Seluruh kelas memiliki wali kelas"}
-        />
-      </div>
-      <Card className="table-card">
-        <div className={`directory-tools ${!isTeacher ? "with-period" : ""}`}>
-          <input
-            placeholder={
-              isTeacher ? "Cari nama, NIP, atau email guru..." : "Cari kelas atau wali kelas..."
-            }
-          />
-          <select>
-            <option>{isTeacher ? "Status: Semua" : "Semua tingkat"}</option>
-          </select>
-          {!isTeacher && (
-            <select value={classPeriod} onChange={(event) => setClassPeriod(event.target.value)}>
-              <option>{academic.year}</option>
-              <option>2026 / 2027</option>
-              <option>2025 / 2026</option>
-            </select>
-          )}
-          <span>{visibleCount} data ditemukan</span>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              {(isTeacher
-                ? ["Nama guru", "Email akun", "NIP", "WhatsApp", "Wali kelas", "Status", "Aksi"]
-                : ["Nama kelas", "Tingkat", "Wali kelas", "Jumlah siswa", "Status", "Aksi"]
-              ).map((x) => (
-                <th key={x}>{x}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {isTeacher
-              ? visibleTeacherRows.map((r, i) => (
-                  <tr key={r[0]}>
-                    <td>
-                      <span className="person">
-                        <span className="avatar small">{initials(r[0])}</span>
-                        <b>{r[0]}</b>
-                      </span>
-                    </td>
-                    <td>{r[0].toLowerCase().replace(/ /g, ".")}@sekolah.sch.id</td>
-                    <td>{r[1]}</td>
-                    <td>{r[2]}</td>
-                    <td>{r[3]}</td>
-                    <td>
-                      <Badge>Aktif</Badge>
-                    </td>
-                    <td>
-                      {canManage ? (
-                        <RowActions
-                          to={`/operator/guru/${i + 1}/ubah`}
-                          onDelete={() =>
-                            setDeleteTarget({
-                              name: r[0],
-                              detail: `${r[1]} · ${r[3] === "—" ? "Bukan wali kelas" : `Wali kelas ${r[3]}`}`,
-                            })
-                          }
-                        />
-                      ) : (
-                        <Badge status="archive">Hanya baca</Badge>
-                      )}
-                    </td>
-                  </tr>
-                ))
-              : visibleClassRows.map((r, i) => (
-                  <tr key={r[0]}>
-                    <td>
-                      <b>{r[0]}</b>
-                    </td>
-                    <td>{String(r[0]).split(" ")[0]}</td>
-                    <td>{r[1]}</td>
-                    <td>32 siswa</td>
-                    <td>
-                      <Badge>Aktif</Badge>
-                    </td>
-                    <td>
-                      {classArchiveMode || !canManage ? (
-                        <Badge status="archive">Hanya baca</Badge>
-                      ) : (
-                        <RowActions
-                          to={`/operator/kelas/${i + 1}/ubah`}
-                          onDelete={() =>
-                            setDeleteTarget({
-                              name: String(r[0]),
-                              detail: `32 siswa · Wali kelas ${r[1]}`,
-                            })
-                          }
-                        />
-                      )}
-                    </td>
-                  </tr>
-                ))}
-          </tbody>
-        </table>
-        <div className="table-footer">
-          Menampilkan {visibleCount} dari {isTeacher ? 18 - deletedRows.length : visibleCount} data
-        </div>
-      </Card>
-      {!isTeacher && (
-        <Notice
-          title={`${classPeriod} · ${classArchiveMode ? "Arsip hanya baca" : `Semester ${academic.semester}`}`}
-        >
-          Wali kelas dan keanggotaan siswa mengikuti catatan tahun ajaran yang dipilih. Riwayat lama
-          tidak ditimpa.
-        </Notice>
-      )}
-      {deleteTarget && (
-        <Modal
-          title={isTeacher ? "Hapus data guru?" : "Hapus data kelas?"}
-          onClose={() => setDeleteTarget(null)}
-        >
-          <p>
-            {isTeacher
-              ? `Anda akan menghapus ${deleteTarget.name} dari daftar guru aktif. Akun masuk guru tidak dapat digunakan lagi.`
-              : `Anda akan menghapus kelas ${deleteTarget.name} dari tahun ajaran aktif.`}
-          </p>
-          <Card className="delete-summary">
-            <span className="avatar">{initials(deleteTarget.name)}</span>
-            <div>
-              <b>{deleteTarget.name}</b>
-              <p>{deleteTarget.detail}</p>
-            </div>
-          </Card>
-          <Notice type="error" title="Tindakan ini tidak dapat dibatalkan">
-            {isTeacher
-              ? "Riwayat absensi tetap tersimpan, tetapi penugasan dan akses guru akan dilepas."
-              : "Pastikan seluruh siswa sudah dipindahkan sebelum kelas dihapus."}
-          </Notice>
-          <div className="modal-actions">
-            <Button onClick={() => setDeleteTarget(null)}>Batal</Button>
-            <Button danger onClick={confirmDelete}>
-              {isTeacher ? "Ya, hapus guru" : "Ya, hapus kelas"}
-            </Button>
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
-}
 function RowActions({ to, onDelete }: { to: string; onDelete?: () => void }) {
   return (
     <div className="row-actions">
@@ -1858,915 +1244,9 @@ function RowActions({ to, onDelete }: { to: string; onDelete?: () => void }) {
   );
 }
 
-function TeacherForm({ edit }: { edit: boolean }) {
-  const { toast } = useApp();
-  const nav = useNavigate();
-  return (
-    <div className="page-stack">
-      <Breadcrumb items={["Beranda", "Data guru", edit ? "Ubah guru" : "Tambah guru"]} />
-      <PageIntro
-        title={edit ? "Ubah guru" : "Tambah guru"}
-        subtitle="Daftarkan guru beserta akun masuknya untuk absensi dan penugasan wali kelas."
-        actions={<Button to="/operator/guru">Kembali</Button>}
-      />
-      <div className="form-layout">
-        <Card>
-          <SectionTitle title="Identitas dan akun guru" subtitle="Kolom bertanda * wajib diisi." />
-          <div className="form-grid">
-            <Field label="Nama lengkap" required>
-              <input defaultValue={edit ? "Budi Santoso" : ""} />
-            </Field>
-            <Field label="NIP" hint="18 digit angka. Kosongkan jika belum memiliki NIP.">
-              <input defaultValue={edit ? teacherRows[0][1] : ""} />
-            </Field>
-            <Field label="Jenis kelamin" required>
-              <select>
-                <option>Laki-laki</option>
-                <option>Perempuan</option>
-              </select>
-            </Field>
-            <Field label="WhatsApp" required hint="Nomor aktif, diawali 08 atau 628.">
-              <input defaultValue={edit ? teacherRows[0][2] : ""} />
-            </Field>
-            <Field label="Email (untuk masuk)" required>
-              <input type="email" defaultValue={edit ? "budi.santoso@sekolah.sch.id" : ""} />
-            </Field>
-            <Field
-              label="Kata sandi awal"
-              required
-              hint="Minimal 8 karakter, kombinasi huruf dan angka."
-            >
-              <input type="password" />
-            </Field>
-            <Field label="Konfirmasi kata sandi" required hint="Harus sama dengan kata sandi awal.">
-              <input type="password" />
-            </Field>
-            <Field label="Status guru" required>
-              <select>
-                <option>Aktif</option>
-                <option>Nonaktif</option>
-              </select>
-            </Field>
-            <Field label="Kelas diampu" hint="Guru dapat mencatat absensi di kelas ini.">
-              <div className="multi-input">
-                <span className="chip">VIII B ×</span>
-                <span className="chip">IX A ×</span>
-              </div>
-            </Field>
-          </div>
-          <Notice title="Wali kelas dan kelas diampu">
-            Wali kelas otomatis dapat mengakses kelasnya. Atur lewat menu Data kelas setelah data
-            guru disimpan.
-          </Notice>
-          <div className="form-actions">
-            <Button to="/operator/guru">Batal</Button>
-            <Button
-              primary
-              onClick={() => {
-                toast("Data guru berhasil disimpan");
-                nav("/operator/guru");
-              }}
-            >
-              Simpan guru
-            </Button>
-          </div>
-        </Card>
-        <aside className="side-stack">
-          <Card>
-            <h2>Panduan data guru</h2>
-            <Description rows={[["Tahun ajaran", "2026 / 2027"]]} />
-            <p>
-              Gunakan nama sesuai dokumen kepegawaian. NIP harus unik dan tidak digunakan oleh guru
-              lain.
-            </p>
-          </Card>
-          <Notice title="Akun masuk guru">
-            Guru masuk memakai email dan kata sandi ini. Sampaikan kata sandi awal secara pribadi.
-          </Notice>
-        </aside>
-      </div>
-    </div>
-  );
-}
-function ClassForm({ edit }: { edit: boolean }) {
-  const { toast } = useApp();
-  const nav = useNavigate();
-  return (
-    <div className="page-stack">
-      <Breadcrumb items={["Beranda", "Data kelas", edit ? "Ubah kelas" : "Tambah kelas"]} />
-      <PageIntro
-        title={edit ? "Ubah kelas" : "Tambah kelas"}
-        subtitle="Perbarui identitas kelas VII A dan guru yang bertugas sebagai wali kelas."
-      />
-      <div className="form-layout">
-        <Card>
-          <SectionTitle title="Informasi kelas" />
-          <div className="form-grid">
-            <Field label="Nama kelas" required hint="Gunakan pola nama kelas, misalnya VII A.">
-              <input defaultValue={edit ? "VII A" : ""} />
-            </Field>
-            <Field label="Tingkat" required>
-              <select>
-                <option>VII</option>
-                <option>VIII</option>
-                <option>IX</option>
-              </select>
-            </Field>
-            <Field label="Tahun ajaran" required>
-              <select>
-                <option>2026 / 2027</option>
-              </select>
-            </Field>
-            <Field
-              label="Wali kelas"
-              required
-              hint="Hanya guru aktif yang dapat ditetapkan sebagai wali kelas."
-            >
-              <select>
-                <option>Budi Santoso</option>
-              </select>
-            </Field>
-            <Field label="Status kelas" required>
-              <select>
-                <option>Aktif</option>
-                <option>Nonaktif</option>
-              </select>
-            </Field>
-          </div>
-          <Notice title="Wali kelas bertanggung jawab atas absensi kelas">
-            Pastikan guru yang dipilih berstatus aktif agar dapat mencatat absensi kelas VII A.
-          </Notice>
-          <div className="form-actions">
-            <Button to="/operator/kelas">Batal</Button>
-            <Button
-              primary
-              onClick={() => {
-                toast("Data kelas berhasil disimpan");
-                nav("/operator/kelas");
-              }}
-            >
-              Simpan perubahan
-            </Button>
-          </div>
-        </Card>
-        <aside className="side-stack">
-          <Card>
-            <h2>Kelas VII A</h2>
-            <Description
-              rows={[
-                ["Siswa terdaftar", "32 siswa aktif"],
-                ["Tahun ajaran", "2026 / 2027"],
-              ]}
-            />
-            <h3>Wali kelas</h3>
-            <span className="person">
-              <span className="avatar small">BS</span>
-              <span>
-                <b>Budi Santoso</b>
-                <small>Guru aktif · Wali kelas VII A</small>
-              </span>
-            </span>
-            <hr />
-            <h3>
-              Guru pengampu <Badge status="archive">Hanya baca</Badge>
-            </h3>
-            {[
-              ["DL", "Dewi Lestari"],
-              ["EP", "Eko Prasetyo"],
-            ].map((x) => (
-              <span className="person" key={x[0]}>
-                <span className="avatar small">{x[0]}</span>
-                <span>
-                  <b>{x[1]}</b>
-                  <small>Guru aktif · Pengampu kelas VII A</small>
-                </span>
-              </span>
-            ))}
-            <p>Diatur lewat Data guru, pada field Kelas diampu.</p>
-            <Link to="/operator/guru">Buka Data guru →</Link>
-          </Card>
-          <Notice type="warning" title="Satu guru, satu wali kelas">
-            Lepaskan penugasan sebelumnya terlebih dahulu.
-          </Notice>
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-function YearsPage() {
-  const path = useLocation().pathname;
-  const { toast } = useApp();
-  const nav = useNavigate();
-  const [deletedYears, setDeletedYears] = useState<string[]>([]);
-  const [deleteTarget, setDeleteTarget] = useState<string[] | null>(null);
-  if (path.endsWith("/baru") || path.endsWith("/ubah"))
-    return (
-      <div className="page-stack">
-        <Breadcrumb items={["Beranda", "Tahun ajaran", "Ubah tahun ajaran"]} />
-        <PageIntro
-          title="Ubah tahun ajaran"
-          subtitle="Kelola periode 2026 / 2027 dan status tahun ajaran aktif."
-        />
-        <Card className="single-form">
-          <div className="form-grid">
-            <Field
-              label="Tahun ajaran"
-              required
-              hint="Format YYYY / YYYY, dengan tahun akhir satu tahun setelah tahun awal."
-            >
-              <input defaultValue="2026 / 2027" />
-            </Field>
-            <Field label="Tanggal mulai" required hint="Awal periode belajar di sekolah.">
-              <input defaultValue="13 Juli 2026" />
-            </Field>
-            <Field label="Tanggal selesai" required hint="Harus setelah tanggal mulai.">
-              <input defaultValue="30 Juni 2027" />
-            </Field>
-            <Field label="Semester berjalan" required>
-              <select>
-                <option>Ganjil</option>
-                <option>Genap</option>
-              </select>
-            </Field>
-          </div>
-          <label className="toggle-row">
-            <input type="checkbox" defaultChecked />
-            <i />{" "}
-            <span>
-              <b>Jadikan tahun ajaran aktif</b>
-              <small>Aktif untuk pencatatan absensi, data siswa, dan kelas.</small>
-            </span>
-          </label>
-          <Notice title="Hanya satu tahun ajaran yang dapat aktif">
-            Mengaktifkan periode lain akan mengarsipkan periode aktif sebelumnya.
-          </Notice>
-          <div className="form-actions">
-            <Button to="/operator/tahun-ajaran">Batal</Button>
-            <Button
-              primary
-              onClick={() => {
-                toast("Tahun ajaran berhasil disimpan");
-                nav("/operator/tahun-ajaran");
-              }}
-            >
-              Simpan perubahan
-            </Button>
-          </div>
-        </Card>
-      </div>
-    );
-  const years = [
-    ["2026 / 2027", "13 Jul 2026", "30 Jun 2027", "Ganjil", "Aktif"],
-    ["2025 / 2026", "14 Jul 2025", "30 Jun 2026", "Genap", "Arsip"],
-    ["2024 / 2025", "15 Jul 2024", "30 Jun 2025", "Genap", "Arsip"],
-    ["2023 / 2024", "17 Jul 2023", "28 Jun 2024", "Genap", "Arsip"],
-    ["2022 / 2023", "18 Jul 2022", "30 Jun 2023", "Genap", "Arsip"],
-  ];
-  const visibleYears = years.filter((year) => !deletedYears.includes(year[0]));
-  return (
-    <div className="page-stack">
-      <PageIntro
-        title="Tahun ajaran"
-        subtitle="Atur periode belajar dan tentukan tahun ajaran yang digunakan untuk absensi."
-        actions={
-          <Button primary to="/operator/tahun-ajaran/baru">
-            Tambah tahun ajaran
-          </Button>
-        }
-      />
-      <Notice type="success" title="Tahun ajaran aktif: 2026 / 2027">
-        Semester ganjil · 13 Juli 2026–30 Juni 2027. Seluruh pencatatan absensi baru menggunakan
-        periode ini.
-      </Notice>
-      <div className="kpi-grid three">
-        <KPI
-          label="Tahun ajaran tersimpan"
-          value={visibleYears.length}
-          sub="Termasuk periode aktif dan arsip"
-        />
-        <KPI label="Kelas pada periode aktif" value="9" sub="VII A–IX C" />
-        <KPI label="Siswa pada periode aktif" value="288" sub="Siswa aktif" />
-      </div>
-      <Card className="table-card">
-        <table>
-          <thead>
-            <tr>
-              <th>Tahun ajaran</th>
-              <th>Tanggal mulai</th>
-              <th>Tanggal selesai</th>
-              <th>Semester</th>
-              <th>Status</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleYears.map((r, i) => (
-              <tr key={r[0]}>
-                {r.slice(0, 4).map((x) => (
-                  <td key={x}>{x}</td>
-                ))}
-                <td>
-                  <Badge status={i ? "archive" : "active"}>{r[4]}</Badge>
-                </td>
-                <td>
-                  <RowActions
-                    to={`/operator/tahun-ajaran/${i + 1}/ubah`}
-                    onDelete={() => setDeleteTarget(r)}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-      {deleteTarget && (
-        <Modal title="Hapus tahun ajaran?" onClose={() => setDeleteTarget(null)}>
-          <p>
-            Anda akan menghapus periode <b>{deleteTarget[0]}</b> dari daftar tahun ajaran.
-          </p>
-          <Card className="delete-summary">
-            <span className="avatar">
-              <Icon name="calendar" />
-            </span>
-            <div>
-              <b>{deleteTarget[0]}</b>
-              <p>
-                {deleteTarget[1]}–{deleteTarget[2]} · Semester {deleteTarget[3]}
-              </p>
-            </div>
-          </Card>
-          {deleteTarget[4] === "Aktif" ? (
-            <Notice type="warning" title="Tahun ajaran aktif tidak dapat dihapus">
-              Aktifkan periode lain terlebih dahulu sebelum menghapus tahun ajaran ini.
-            </Notice>
-          ) : (
-            <Notice type="error" title="Tindakan ini tidak dapat dibatalkan">
-              Data arsip periode ini akan dihapus dari daftar. Pastikan periode yang dipilih sudah
-              benar.
-            </Notice>
-          )}
-          <div className="modal-actions">
-            <Button onClick={() => setDeleteTarget(null)}>
-              {deleteTarget[4] === "Aktif" ? "Tutup" : "Batal"}
-            </Button>
-            {deleteTarget[4] !== "Aktif" && (
-              <Button
-                danger
-                onClick={() => {
-                  setDeletedYears((items) => [...items, deleteTarget[0]]);
-                  toast(
-                    "Tahun ajaran berhasil dihapus",
-                    `${deleteTarget[0]} dihapus dari daftar arsip.`,
-                  );
-                  setDeleteTarget(null);
-                }}
-              >
-                Ya, hapus tahun ajaran
-              </Button>
-            )}
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
-}
-
-function AcademicYearsPage() {
-  const { role, academic, setAcademic, toast } = useApp();
-  const location = useLocation();
-  const nav = useNavigate();
-  const canManage = role === "operator";
-  const params = new URLSearchParams(location.search);
-  const wizardStep = Math.min(3, Number(params.get("wizard") || 0));
-  const [newYear, setNewYear] = useState("2027 / 2028");
-  const [newStart, setNewStart] = useState("2027-07-12");
-  const [newEnd, setNewEnd] = useState("2028-06-30");
-  const [approval, setApproval] = useState(false);
-  const [confirmation, setConfirmation] = useState("");
-  const [waliSuggestions, setWaliSuggestions] = useState<Record<string, string>>(() =>
-    Object.fromEntries(classRows.map((row) => [String(row[0]), String(row[1])])),
-  );
-  const [promotionChecks, setPromotionChecks] = useState<Record<string, boolean>>({
-    "VII A": true,
-    "VII B": true,
-    "VII C": true,
-    "VIII A": true,
-    "VIII B": true,
-    "VIII C": true,
-    "IX A": true,
-    "IX B": true,
-    "IX C": true,
-  });
-  const [exceptionClass, setExceptionClass] = useState<string | null>(null);
-  const [studentExceptions, setStudentExceptions] = useState<
-    Record<string, { status: "Tinggal kelas" | "Pindah/Keluar"; target: string }>
-  >({});
-  const mappings = classRows.map((row) => {
-    const source = String(row[0]);
-    const [grade, room] = source.split(" ");
-    const target = grade === "VII" ? `VIII ${room}` : grade === "VIII" ? `IX ${room}` : "Lulus";
-    return { source, count: grade === "IX" && room === "C" ? 30 : 32, target };
-  });
-
-  const openWizard = (step = 1) => {
-    const next = new URLSearchParams(location.search);
-    next.set("wizard", String(step));
-    nav(`/operator/tahun-ajaran?${next.toString()}`);
-  };
-  const closeWizard = () => nav("/operator/tahun-ajaran");
-  const beginEvenSemester = () => {
-    if (!canManage) return;
-    setAcademic((current) => ({ ...current, semester: "Genap" }));
-    toast(
-      "Semester Genap dimulai",
-      "Kelas siswa tidak berubah. Semester Ganjil dikunci dalam mode hanya baca.",
-    );
-  };
-  const processNewYear = () => {
-    if (!canManage || !approval || confirmation !== "NAIK KELAS") return;
-    const now = new Date().toISOString();
-    setAcademic({
-      year: newYear,
-      semester: "Ganjil",
-      start: new Date(`${newStart}T00:00:00`).toLocaleDateString("id-ID", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      }),
-      end: new Date(`${newEnd}T00:00:00`).toLocaleDateString("id-ID", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      }),
-      processedYear: newYear,
-      processedAt: now,
-      backupId: `BACKUP-${Date.now()}`,
-    });
-    toast(
-      "Tahun ajaran baru berhasil diproses",
-      "Urutan IX → Lulus, VIII → IX, VII → VIII selesai. Kelas VII baru masih kosong.",
-    );
-    closeWizard();
-  };
-  const cancelProcess = () => {
-    setAcademic((current) => ({
-      ...current,
-      year: "2026 / 2027",
-      semester: "Genap",
-      start: "13 Juli 2026",
-      end: "30 Juni 2027",
-      processedYear: null,
-      processedAt: null,
-      backupId: null,
-    }));
-    toast("Proses kenaikan dibatalkan", "Data dikembalikan dari backup otomatis.");
-  };
-
-  const archivedPeriods =
-    academic.year === "2026 / 2027"
-      ? academic.semester === "Genap"
-        ? [["2026 / 2027", "Ganjil", "Arsip"]]
-        : []
-      : [
-          ["2026 / 2027", "Genap", "Arsip"],
-          ["2026 / 2027", "Ganjil", "Arsip"],
-        ];
-  const periodHistory = [
-    [academic.year, academic.semester, "Aktif"],
-    ...archivedPeriods,
-    ["2025 / 2026", "Genap", "Arsip"],
-    ["2025 / 2026", "Ganjil", "Arsip"],
-    ["2024 / 2025", "Genap", "Arsip"],
-  ];
-  const canCancel =
-    academic.processedAt &&
-    Date.now() - new Date(academic.processedAt).getTime() <= 7 * 24 * 60 * 60 * 1000;
-
-  return (
-    <div className="page-stack">
-      <PageIntro
-        title="Tahun ajaran"
-        subtitle="Pusat kontrol periode akademik, semester, dan proses kenaikan kelas."
-      />
-      <Card className="active-period-card">
-        <div>
-          <span className="eyebrow green">PERIODE AKTIF</span>
-          <h2>
-            {academic.year} · Semester {academic.semester}
-          </h2>
-          <p>
-            {academic.start}–{academic.end} · Pencatatan absensi aktif
-          </p>
-        </div>
-        <Badge>Aktif</Badge>
-        <div className="actions">
-          {academic.semester === "Ganjil" ? (
-            <button className="btn primary" disabled={!canManage} onClick={beginEvenSemester}>
-              Mulai semester Genap
-            </button>
-          ) : (
-            <button
-              className="btn primary"
-              disabled={!canManage || academic.processedYear === "2027 / 2028"}
-              onClick={() => openWizard(1)}
-            >
-              Proses tahun ajaran baru
-            </button>
-          )}
-        </div>
-      </Card>
-      {academic.processedAt && (
-        <Notice type="success" title={`${academic.year} sudah diproses`}>
-          Backup {academic.backupId} tersedia.{" "}
-          {canManage && canCancel && (
-            <button className="link-button" onClick={cancelProcess}>
-              Batalkan proses (tersedia 7 hari)
-            </button>
-          )}
-        </Notice>
-      )}
-      <div className="kpi-grid three">
-        <KPI label="Kelas periode aktif" value="9" sub="VII A–IX C" />
-        <KPI
-          label="Siswa aktif"
-          value={academic.year === "2027 / 2028" ? "192" : "288"}
-          sub="Keanggotaan periode aktif"
-        />
-        <KPI label="Periode terkunci" value="8" sub="Tersedia sebagai arsip hanya baca" />
-      </div>
-      <Card className="table-card">
-        <SectionTitle
-          title="Riwayat periode"
-          subtitle="Data lama tidak berubah dan selalu tersedia sebagai arsip."
-        />
-        <table>
-          <thead>
-            <tr>
-              <th>Tahun ajaran</th>
-              <th>Semester</th>
-              <th>Status</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            {periodHistory.map((period, index) => (
-              <tr key={`${period[0]}-${period[1]}-${index}`}>
-                <td>
-                  <b>{period[0]}</b>
-                </td>
-                <td>{period[1]}</td>
-                <td>
-                  <Badge status={period[2] === "Aktif" ? "active" : "archive"}>{period[2]}</Badge>
-                </td>
-                <td>
-                  <Link
-                    to={`/operator/rekap/harian?year=${encodeURIComponent(period[0])}&semester=${period[1]}`}
-                  >
-                    Lihat data
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-
-      {wizardStep > 0 && (
-        <Modal title="Proses tahun ajaran baru" onClose={closeWizard} wide>
-          <Stepper
-            step={wizardStep}
-            labels={["Buat periode", "Pratinjau kenaikan", "Konfirmasi"]}
-            onStepClick={openWizard}
-          />
-          {wizardStep === 1 && (
-            <div className="wizard-content">
-              <Notice title="Tahun ajaran lama akan dikunci">
-                Data 2026 / 2027 menjadi arsip hanya baca. Keanggotaan kelas lama tidak ditimpa.
-              </Notice>
-              <Field label="Tahun ajaran baru" required>
-                <input value={newYear} onChange={(event) => setNewYear(event.target.value)} />
-              </Field>
-              <div className="compact-grid academic-dates">
-                <Field label="Tanggal mulai" required>
-                  <input
-                    type="date"
-                    value={newStart}
-                    onChange={(event) => setNewStart(event.target.value)}
-                  />
-                </Field>
-                <Field label="Tanggal selesai" required>
-                  <input
-                    type="date"
-                    min={newStart}
-                    value={newEnd}
-                    onChange={(event) => setNewEnd(event.target.value)}
-                  />
-                </Field>
-              </div>
-              {newEnd <= newStart && (
-                <Notice type="error">Tanggal selesai harus setelah tanggal mulai.</Notice>
-              )}
-              <Notice>Semester awal untuk tahun ajaran baru adalah Ganjil.</Notice>
-            </div>
-          )}
-          {wizardStep === 2 && (
-            <div className="wizard-content">
-              <Notice title="Urutan eksekusi aman">
-                Sistem menjalankan IX → Lulus, VIII → IX, lalu VII → VIII agar data tidak tertimpa.
-              </Notice>
-              <div className="promotion-map">
-                {mappings.map((mapping) => (
-                  <label key={mapping.source}>
-                    <input
-                      type="checkbox"
-                      checked={promotionChecks[mapping.source]}
-                      onChange={(event) =>
-                        setPromotionChecks((current) => ({
-                          ...current,
-                          [mapping.source]: event.target.checked,
-                        }))
-                      }
-                    />
-                    <b>
-                      {mapping.source} ({mapping.count} siswa)
-                    </b>
-                    <button
-                      type="button"
-                      className="class-detail-button"
-                      title={`Lihat siswa ${mapping.source}`}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        setExceptionClass(mapping.source);
-                      }}
-                    >
-                      <Icon name="chevron" />
-                    </button>
-                    <span>{mapping.target}</span>
-                    <Badge>{mapping.target === "Lulus" ? "Lulus" : "Rombel tersedia"}</Badge>
-                  </label>
-                ))}
-              </div>
-              <Notice title={`${Object.keys(studentExceptions).length} siswa dikecualikan`}>
-                Klik tombol panah pada setiap rombel untuk memilih siswa tinggal kelas atau
-                Pindah/Keluar.
-              </Notice>
-              {Object.keys(studentExceptions).length > 0 && (
-                <div className="exception-preview">
-                  <h3>Preview siswa yang dikecualikan</h3>
-                  {Object.entries(studentExceptions).map(([code, exception]) => {
-                    const student = allQrStudents.find((item) => item.code === code);
-                    if (!student) return null;
-                    return (
-                      <div className="exception-preview-row" key={code}>
-                        <span>
-                          <b>{student.name}</b>
-                          <small>
-                            NIS {student.nis} · {student.className}
-                          </small>
-                        </span>
-                        <select
-                          value={exception.status}
-                          onChange={(event) => {
-                            const status = event.target.value as "Tinggal kelas" | "Pindah/Keluar";
-                            setStudentExceptions((current) => ({
-                              ...current,
-                              [code]: {
-                                status,
-                                target: status === "Pindah/Keluar" ? "—" : student.className,
-                              },
-                            }));
-                          }}
-                        >
-                          <option>Tinggal kelas</option>
-                          <option>Pindah/Keluar</option>
-                        </select>
-                        <select
-                          disabled={exception.status === "Pindah/Keluar"}
-                          value={exception.target}
-                          onChange={(event) =>
-                            setStudentExceptions((current) => ({
-                              ...current,
-                              [code]: { ...current[code], target: event.target.value },
-                            }))
-                          }
-                        >
-                          {exception.status === "Pindah/Keluar" ? (
-                            <option>—</option>
-                          ) : (
-                            classRows.map((row) => <option key={String(row[0])}>{row[0]}</option>)
-                          )}
-                        </select>
-                        <button
-                          className="remove-selection"
-                          title="Hapus pengecualian"
-                          onClick={() =>
-                            setStudentExceptions((current) => {
-                              const next = { ...current };
-                              delete next[code];
-                              return next;
-                            })
-                          }
-                        >
-                          ×
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-          {wizardStep === 3 && (
-            <div className="wizard-content">
-              <div className="kpi-grid four">
-                <KPI
-                  label="Naik kelas"
-                  value={Math.max(0, 192 - Object.keys(studentExceptions).length)}
-                  sub="VII → VIII · VIII → IX"
-                />
-                <KPI label="Lulus" value="96" sub="Siswa kelas IX" />
-                <KPI
-                  label="Pengecualian"
-                  value={Object.keys(studentExceptions).length}
-                  sub="Tinggal kelas / Pindah"
-                />
-                <KPI label="Siswa kelas VII baru" value="0" sub="Diisi lewat menu Impor data" />
-              </div>
-              <Notice type="warning" title="Kelas VII baru masih kosong">
-                Siswa baru kelas VII ditambahkan setelah proses melalui menu Impor data yang sudah
-                tersedia.
-              </Notice>
-              <Notice title="Usulan wali kelas dibawa dari periode lama">
-                Penugasan dapat diubah kembali melalui menu Data kelas setelah proses selesai.
-              </Notice>
-              <div className="wali-suggestion-grid">
-                {classRows.map((row) => {
-                  const className = String(row[0]);
-                  return (
-                    <Field label={className} key={className}>
-                      <select
-                        value={waliSuggestions[className]}
-                        onChange={(event) =>
-                          setWaliSuggestions((current) => ({
-                            ...current,
-                            [className]: event.target.value,
-                          }))
-                        }
-                      >
-                        {teacherRows.map((teacher) => (
-                          <option key={teacher[0]}>{teacher[0]}</option>
-                        ))}
-                      </select>
-                    </Field>
-                  );
-                })}
-              </div>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={approval}
-                  onChange={(event) => setApproval(event.target.checked)}
-                />{" "}
-                Saya sudah meninjau pemetaan, pengecualian, kelas VII kosong, dan wali kelas.
-              </label>
-              <Field label='Ketik "NAIK KELAS" untuk konfirmasi' required>
-                <input
-                  value={confirmation}
-                  onChange={(event) => setConfirmation(event.target.value)}
-                />
-              </Field>
-              <Notice type="warning" title="Backup otomatis dibuat sebelum proses">
-                Proses hanya dapat dijalankan sekali dan dapat dibatalkan oleh operator selama tujuh
-                hari.
-              </Notice>
-            </div>
-          )}
-          <div className="modal-actions wizard-actions">
-            <Button onClick={closeWizard}>Tutup</Button>
-            {wizardStep > 1 && (
-              <Button onClick={() => openWizard(wizardStep - 1)}>Sebelumnya</Button>
-            )}
-            {wizardStep < 3 ? (
-              <Button
-                primary
-                disabled={wizardStep === 1 && (!newStart || !newEnd || newEnd <= newStart)}
-                onClick={() => openWizard(wizardStep + 1)}
-              >
-                Lanjut
-              </Button>
-            ) : (
-              <Button
-                primary
-                disabled={!approval || confirmation !== "NAIK KELAS"}
-                onClick={processNewYear}
-              >
-                Proses sekarang
-              </Button>
-            )}
-          </div>
-        </Modal>
-      )}
-      {exceptionClass && (
-        <Modal
-          title={`Pilih pengecualian · ${exceptionClass}`}
-          onClose={() => setExceptionClass(null)}
-          wide
-        >
-          <p>
-            Centang hanya siswa yang tidak mengikuti pemetaan otomatis. Siswa tanpa centang tetap
-            naik atau lulus sesuai rombel.
-          </p>
-          <div className="exception-student-list">
-            {buildClassQrStudents(exceptionClass).map((student) => {
-              const exception = studentExceptions[student.code];
-              return (
-                <div className="exception-student-row" key={student.code}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(exception)}
-                    onChange={(event) =>
-                      setStudentExceptions((current) => {
-                        const next = { ...current };
-                        if (event.target.checked) {
-                          next[student.code] = {
-                            status: "Tinggal kelas",
-                            target: exceptionClass,
-                          };
-                        } else {
-                          delete next[student.code];
-                        }
-                        return next;
-                      })
-                    }
-                  />
-                  <span className="avatar small">{initials(student.name)}</span>
-                  <span>
-                    <b>{student.name}</b>
-                    <small>
-                      NIS {student.nis} · {exceptionClass}
-                    </small>
-                  </span>
-                  <select
-                    value={exception?.status || "Tinggal kelas"}
-                    onChange={(event) => {
-                      const status = event.target.value as "Tinggal kelas" | "Pindah/Keluar";
-                      setStudentExceptions((current) => ({
-                        ...current,
-                        [student.code]: {
-                          status,
-                          target: status === "Pindah/Keluar" ? "—" : exceptionClass,
-                        },
-                      }));
-                    }}
-                  >
-                    <option>Tinggal kelas</option>
-                    <option>Pindah/Keluar</option>
-                  </select>
-                  <select
-                    disabled={!exception || exception.status === "Pindah/Keluar"}
-                    value={exception?.target || exceptionClass}
-                    onChange={(event) =>
-                      setStudentExceptions((current) => ({
-                        ...current,
-                        [student.code]: {
-                          status: current[student.code]?.status || "Tinggal kelas",
-                          target: event.target.value,
-                        },
-                      }))
-                    }
-                  >
-                    {classRows.map((row) => (
-                      <option key={String(row[0])}>{row[0]}</option>
-                    ))}
-                  </select>
-                </div>
-              );
-            })}
-          </div>
-          <div className="modal-actions">
-            <span className="selection-count">
-              {
-                buildClassQrStudents(exceptionClass).filter((student) =>
-                  Boolean(studentExceptions[student.code]),
-                ).length
-              }{" "}
-              pengecualian dipilih
-            </span>
-            <Button primary onClick={() => setExceptionClass(null)}>
-              Simpan pilihan
-            </Button>
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
-}
-
 function RecapPage() {
   const path = useLocation().pathname;
   const location = useLocation();
-  const nav = useNavigate();
   const { academic } = useApp();
   const [exportOpen, setExportOpen] = useState(false);
   if (path.endsWith("pratinjau-cetak")) return <PrintPreview />;
@@ -2786,13 +1266,6 @@ function RecapPage() {
   const periodParams = new URLSearchParams(location.search);
   const selectedYear = periodParams.get("year") || academic.year;
   const selectedSemester = periodParams.get("semester") || academic.semester;
-  const isArchive = selectedYear !== academic.year || selectedSemester !== academic.semester;
-  const setPeriod = (year: string, semester: string) => {
-    const next = new URLSearchParams(location.search);
-    next.set("year", year);
-    next.set("semester", semester);
-    nav(`${path}?${next.toString()}`);
-  };
   return (
     <div className="page-stack">
       <PageIntro
@@ -3473,7 +1946,6 @@ function buildClassQrStudents(className: string): PrintQrStudent[] {
   }));
 }
 
-const allQrStudents = classRows.flatMap((row) => buildClassQrStudents(String(row[0])));
 type GenerateTab = "siswa" | "kelas" | "semua";
 
 function queryList(params: URLSearchParams, key: string, fallback: string[] = []) {
@@ -4594,42 +3066,217 @@ function ToggleOption({
     </label>
   );
 }
+type ImportSummary = {
+  total: number;
+  valid: number;
+  invalid: number;
+  imported: number;
+};
+type ImportPreviewRow = {
+  row: number;
+  nis: string;
+  nisn: string;
+  nama: string;
+  jenis_kelamin: string;
+  nama_wali: string;
+  whatsapp_wali: string;
+  kelas: string;
+};
+type ImportErrorRow = {
+  row: number;
+  nama: string;
+  nis: string;
+  nisn: string;
+  kelas: string;
+  messages: string[];
+};
+type ImportResponse = {
+  message: string;
+  summary: ImportSummary;
+  data: ImportPreviewRow[];
+  errors: ImportErrorRow[];
+};
+
 function ImportPage() {
   const location = useLocation();
   const path = location.pathname;
   const nav = useNavigate();
-  const { toast, role, academic } = useApp();
+  const { toast, role, academic, reloadStudents } = useApp();
   const importParams = new URLSearchParams(location.search);
   const wizardImport = importParams.get("destination") === "kelas-vii";
-  const [destination, setDestination] = useState(
-    wizardImport ? "Siswa baru kelas VII" : "Data siswa periode aktif",
-  );
-  const [file, setFile] = useState(false);
+  const destination = wizardImport ? "Siswa baru kelas VII" : "Data siswa periode aktif";
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<ImportResponse | null>(null);
+  const [result, setResult] = useState<ImportResponse | null>(null);
   const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const pilihTujuan = (value: string) => {
+    setFile(null);
+    setPreview(null);
+    setChecked(false);
+    nav(
+      value === "Siswa baru kelas VII"
+        ? "/operator/impor?destination=kelas-vii"
+        : "/operator/impor",
+    );
+  };
+
+  const kirimBerkas = async (endpoint: string) => {
+    if (!file) {
+      toast("Berkas belum dipilih", "Pilih berkas .xlsx, .xls, atau .csv terlebih dahulu.");
+      return null;
+    }
+
+    const form = new FormData();
+    form.append("file", file);
+    form.append("mode", wizardImport ? "kelas-vii" : "aktif");
+
+    return api<ImportResponse>(endpoint, { method: "POST", body: form });
+  };
+
+  const onPreview = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await kirimBerkas("/siswas/import/preview");
+      if (!res) return;
+      setPreview(res);
+      if (res.summary.total === 0) {
+        toast("Berkas kosong", "Tidak ada baris data yang bisa dibaca.");
+        return;
+      }
+      toast(
+        "Pratinjau selesai",
+        `${res.summary.valid} valid · ${res.summary.invalid} bermasalah`,
+      );
+      nav(`/operator/impor/pratinjau${location.search}`);
+    } catch (error) {
+      toast("Berkas gagal diperiksa", errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onImport = async () => {
+    if (!file || !preview || busy) return;
+    setBusy(true);
+    try {
+      const res = await kirimBerkas("/siswas/import");
+      if (!res) return;
+      setResult(res);
+      setChecked(false);
+      await reloadStudents().catch(() => {});
+      toast(res.message);
+      nav(`/operator/impor/selesai${location.search}`);
+    } catch (error) {
+      toast("Impor gagal", errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const unduhTemplate = () => {
+    const csv =
+      "NIS,NISN,Nama,Jenis Kelamin,Nama Wali,WhatsApp Wali,Kelas\n" +
+      "2607001,0132456701,Contoh Siswa,L,Bapak Contoh,081234567890,VII A\n";
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "template_impor_siswa.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const fileInfo = file
+    ? `${file.name} · ${Math.max(1, Math.round(file.size / 1024))} KB`
+    : null;
+
+  const previewRows = preview
+    ? [
+        ...preview.data.map((row) => ({ kind: "valid" as const, row })),
+        ...preview.errors.map((row) => ({ kind: "error" as const, row })),
+      ].sort((a, b) => a.row.row - b.row.row)
+    : [];
   if (path.endsWith("/selesai"))
     return (
       <div className="page-stack">
         <PageIntro
           title="Impor selesai"
-          subtitle={`Hasil penambahan data siswa pada tahun ajaran ${wizardImport ? "2027 / 2028" : academic.year}.`}
+          subtitle={`Hasil penambahan data siswa pada tahun ajaran ${academic.year}.`}
         />
         <Stepper step={3} labels={["Unggah berkas", "Pratinjau data", "Selesai"]} />
         <Card className="success-result">
           <span className="success-circle">
             <Icon name="check" size={28} />
           </span>
-          <h2>30 data siswa berhasil diimpor</h2>
-          <p>Data siswa sudah ditambahkan dan siap digunakan untuk pencatatan absensi.</p>
+          <h2>
+            {result
+              ? `${result.summary.imported} data siswa berhasil diimpor`
+              : "Belum ada data yang diimpor"}
+          </h2>
+          <p>
+            {result && result.summary.invalid > 0
+              ? "Baris bermasalah dilewati. Perbaiki berkas lalu impor ulang bila perlu."
+              : "Data siswa sudah ditambahkan bersama kartu QR dan siap dipakai untuk absensi."}
+          </p>
           <div className="kpi-grid three">
-            <KPI label="Baris diperiksa" value="32" sub="Total data" />
-            <KPI label="Berhasil ditambahkan" value="30" sub="Data valid" />
-            <KPI label="Dilewati karena error" value="2" sub="Perlu diperbaiki" />
+            <KPI label="Baris diperiksa" value={String(result?.summary.total ?? 0)} sub="Total data" />
+            <KPI
+              label="Berhasil ditambahkan"
+              value={String(result?.summary.imported ?? 0)}
+              sub="Data valid"
+            />
+            <KPI
+              label="Dilewati karena error"
+              value={String(result?.summary.invalid ?? 0)}
+              sub="Perlu diperbaiki"
+            />
           </div>
-          <Button to="/operator/impor">Impor lagi</Button>{" "}
+          <Button
+            onClick={() => {
+              setFile(null);
+              setPreview(null);
+              setResult(null);
+              nav("/operator/impor");
+            }}
+          >
+            Impor lagi
+          </Button>{" "}
           <Button primary to="/operator/siswa">
             Data Siswa
           </Button>
         </Card>
+        {result && result.errors.length > 0 && (
+          <Card className="table-card">
+            <SectionTitle
+              title="Baris yang dilewati"
+              subtitle="Perbaiki baris berikut lalu impor ulang."
+            />
+            <table>
+              <thead>
+                <tr>
+                  <th>Baris</th>
+                  <th>Nama siswa</th>
+                  <th>NIS</th>
+                  <th>NISN</th>
+                  <th>Keterangan</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.errors.map((err) => (
+                  <tr key={`selesai-${err.row}-${err.nis}`}>
+                    <td>{err.row}</td>
+                    <td>{err.nama || "—"}</td>
+                    <td>{err.nis || "—"}</td>
+                    <td>{err.nisn || "—"}</td>
+                    <td>{err.messages.join(" ")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
       </div>
     );
   if (path.endsWith("/pratinjau"))
@@ -4637,75 +3284,118 @@ function ImportPage() {
       <div className="page-stack">
         <PageIntro
           title="Pratinjau impor siswa"
-          subtitle={`siswa_vii_b_2027.xlsx · 24 KB · Tahun ajaran ${wizardImport ? "2027 / 2028" : academic.year}`}
+          subtitle={`${fileInfo ?? "Belum ada berkas"} · Tahun ajaran ${academic.year}`}
         />
         <Stepper step={2} labels={["Unggah berkas", "Pratinjau data", "Selesai"]} />
-        <div className="kpi-grid three">
-          <KPI label="Total baris data" value="32" sub="Dalam berkas" />
-          <KPI label="Data valid" value="30" sub="Siap diimpor" />
-          <KPI label="Data bermasalah" value="2" sub="Akan dilewati saat impor" />
-        </div>
-        <Notice type="warning" title="2 baris perlu diperbaiki">
-          Baris 7: NISN tidak lengkap. Baris 8: rombel harus A, B, atau C.
-        </Notice>
-        <Card className="table-card">
-          <SectionTitle title="Hasil pemeriksaan data" />
-          <table>
-            <thead>
-              <tr>
-                <th>Baris</th>
-                <th>Nama siswa</th>
-                <th>NIS</th>
-                <th>NISN</th>
-                <th>{wizardImport ? "Rombel" : "Kelas"}</th>
-                <th>Validasi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {studentsSeed.slice(0, 5).map((s, i) => (
-                <tr key={s.id}>
-                  <td>{i + 2}</td>
-                  <td>{s.name}</td>
-                  <td>26070{i + 1}</td>
-                  <td>{s.nisn}</td>
-                  <td>{wizardImport ? (i === 4 ? "Z" : "B") : i === 4 ? "VII Z" : "VII B"}</td>
-                  <td>
-                    <Badge status={i === 4 ? "alpa" : "active"}>
-                      {i === 4
-                        ? wizardImport
-                          ? "Rombel tidak valid"
-                          : "Kelas tidak terdaftar"
-                        : "Valid"}
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-        <Card>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={checked}
-              onChange={(e) => setChecked(e.target.checked)}
-            />{" "}
-            Saya sudah memeriksa data dan setuju mengimpor 30 data valid.
-          </label>
+        {!preview && (
+          <Notice type="warning" title="Berkas belum diperiksa">
+            Kembali ke halaman unggah, pilih berkas, lalu klik Pratinjau data.
+          </Notice>
+        )}
+        {preview && (
+          <>
+            <div className="kpi-grid three">
+              <KPI
+                label="Total baris data"
+                value={String(preview.summary.total)}
+                sub="Dalam berkas"
+              />
+              <KPI
+                label="Data valid"
+                value={String(preview.summary.valid)}
+                sub="Siap diimpor"
+              />
+              <KPI
+                label="Data bermasalah"
+                value={String(preview.summary.invalid)}
+                sub="Akan dilewati saat impor"
+              />
+            </div>
+            {preview.summary.invalid > 0 && (
+              <Notice type="warning" title={`${preview.summary.invalid} baris perlu diperbaiki`}>
+                {preview.errors
+                  .slice(0, 3)
+                  .map((err) => `Baris ${err.row}: ${err.messages.join(" ")}`)
+                  .join(" ")}
+                {preview.errors.length > 3 ? " Lihat tabel di bawah untuk selengkapnya." : ""}
+              </Notice>
+            )}
+            <Card className="table-card">
+              <SectionTitle title="Hasil pemeriksaan data" />
+              <table>
+                <thead>
+                  <tr>
+                    <th>Baris</th>
+                    <th>Nama siswa</th>
+                    <th>NIS</th>
+                    <th>NISN</th>
+                    <th>{wizardImport ? "Rombel" : "Kelas"}</th>
+                    <th>Validasi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {previewRows.length === 0 && (
+                    <tr>
+                      <td colSpan={6}>Tidak ada baris data.</td>
+                    </tr>
+                  )}
+                  {previewRows.map(({ kind, row }) =>
+                    kind === "valid" ? (
+                      <tr key={`valid-${row.row}-${row.nis}`}>
+                        <td>{row.row}</td>
+                        <td>{row.nama}</td>
+                        <td>{row.nis}</td>
+                        <td>{row.nisn}</td>
+                        <td>{row.kelas}</td>
+                        <td>
+                          <Badge status="active">Valid</Badge>
+                        </td>
+                      </tr>
+                    ) : (
+                      <tr key={`error-${row.row}-${row.nis}`}>
+                        <td>{row.row}</td>
+                        <td>{row.nama || "—"}</td>
+                        <td>{row.nis || "—"}</td>
+                        <td>{row.nisn || "—"}</td>
+                        <td>{row.kelas || "—"}</td>
+                        <td>
+                          <Badge status="alpa">{row.messages.join(" ")}</Badge>
+                        </td>
+                      </tr>
+                    ),
+                  )}
+                </tbody>
+              </table>
+            </Card>
+            <Card>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(e) => setChecked(e.target.checked)}
+                />{" "}
+                Saya sudah memeriksa data dan setuju mengimpor {preview.summary.valid} data valid.
+              </label>
+              <div className="form-actions">
+                <Button to={`/operator/impor${location.search}`}>Kembali</Button>
+                <button
+                  disabled={!checked || busy || preview.summary.valid === 0 || role !== "operator"}
+                  className="btn primary"
+                  onClick={onImport}
+                >
+                  {busy ? "Memproses…" : `Impor ${preview.summary.valid} siswa`}
+                </button>
+              </div>
+            </Card>
+          </>
+        )}
+        {!preview && (
           <div className="form-actions">
-            <Button to={`/operator/impor${location.search}`}>Kembali</Button>
-            <button
-              disabled={!checked || role !== "operator"}
-              className="btn primary"
-              onClick={() => {
-                toast("30 data siswa berhasil diimpor");
-                nav(`/operator/impor/selesai${location.search}`);
-              }}
-            >
-              Impor 30 siswa
-            </button>
+            <Button primary to={`/operator/impor${location.search}`}>
+              Kembali ke unggah
+            </Button>
           </div>
-        </Card>
+        )}
       </div>
     );
   return (
@@ -4717,7 +3407,6 @@ function ImportPage() {
             ? "Tambahkan siswa baru ke kelas VII berdasarkan kolom rombel A, B, atau C."
             : "Tambahkan data siswa sekaligus menggunakan berkas Excel atau CSV."
         }
-        actions={<Button>Ekspor data siswa</Button>}
       />
       <Stepper step={1} labels={["Unggah berkas", "Pratinjau data", "Selesai"]} />
       <div className="form-layout">
@@ -4729,40 +3418,45 @@ function ImportPage() {
           <Field label="Tujuan impor">
             <select
               value={destination}
-              onChange={(event) => {
-                const value = event.target.value;
-                setDestination(value);
-                nav(
-                  value === "Siswa baru kelas VII"
-                    ? "/operator/impor?destination=kelas-vii"
-                    : "/operator/impor",
-                  { replace: true },
-                );
-              }}
+              onChange={(event) => pilihTujuan(event.target.value)}
             >
               <option>Data siswa periode aktif</option>
               <option>Siswa baru kelas VII</option>
             </select>
           </Field>
           <Notice title="Mulai dari template yang tersedia">
-            Unduh template agar susunan kolom selalu benar.
+            Unduh template agar susunan kolom selalu benar.{" "}
+            <button className="btn secondary" type="button" onClick={unduhTemplate}>
+              Unduh template CSV
+            </button>
           </Notice>
           <label className="dropzone">
             <Icon name="upload" size={28} />
-            <b>{file ? "siswa_vii_b_2026.xlsx" : "Seret dan lepas berkas di sini"}</b>
-            <span>{file ? "24 KB · Berkas siap diperiksa" : "atau pilih dari perangkat Anda"}</span>
-            <input type="file" accept=".xlsx,.xls,.csv" onChange={() => setFile(true)} />
+            <b>{fileInfo ?? "Seret dan lepas berkas di sini"}</b>
+            <span>
+              {file ? "Berkas siap diperiksa" : "atau pilih dari perangkat Anda"}
+            </span>
+            <input
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              disabled={role !== "operator"}
+              onChange={(event) => {
+                setFile(event.target.files?.[0] ?? null);
+                setPreview(null);
+                setChecked(false);
+              }}
+            />
             <span className="btn secondary">{file ? "Ganti berkas" : "Pilih berkas"}</span>
             <small>.xlsx, .xls, atau .csv · Maksimal 5 MB</small>
           </label>
           <div className="form-actions">
-            <Button>Batal</Button>
+            <Button to={wizardImport ? "/operator/dashboard" : "/operator/siswa"}>Batal</Button>
             <button
-              disabled={!file || role !== "operator"}
+              disabled={!file || busy || role !== "operator"}
               className="btn primary"
-              onClick={() => nav(`/operator/impor/pratinjau${location.search}`)}
+              onClick={onPreview}
             >
-              Pratinjau data
+              {busy ? "Memeriksa…" : "Pratinjau data"}
             </button>
           </div>
         </Card>
@@ -4770,7 +3464,7 @@ function ImportPage() {
           <Card>
             <h2>Ketentuan berkas</h2>
             <p>
-              Tujuan impor: {destination} · {wizardImport ? "2027 / 2028" : academic.year}
+              Tujuan impor: {destination} · {academic.year}
             </p>
             <ul>
               <li>
@@ -4781,9 +3475,10 @@ function ImportPage() {
               <li>
                 {wizardImport
                   ? "NISN duplikat ditolak. Siswa valid ditempatkan otomatis ke VII A/B/C."
-                  : "Kelas tersedia: VII A–IX C."}
+                  : "Kelas harus sudah terdaftar pada tahun ajaran aktif."}
               </li>
-              <li>WhatsApp 10–15 digit.</li>
+              <li>WhatsApp 10–15 digit, diawali angka 0.</li>
+              <li>Setiap siswa hasil impor langsung dibuatkan kartu QR.</li>
             </ul>
           </Card>
           <Notice title="Hindari data ganda">
@@ -6609,6 +5304,27 @@ function MasterTeachersPage() {
   const activeCount = rows.filter((g) => g.user?.status === "Aktif").length;
   const waliCount = rows.filter((g) => (g.kelas_wali?.length ?? 0) > 0).length;
 
+  const exportGuru = () => {
+    if (filtered.length === 0) {
+      toast("Tidak ada data untuk diekspor", "Ubah pencarian atau filter status terlebih dahulu.");
+      return;
+    }
+
+    downloadCsv(
+      `data-guru-${tanggalBerkas()}.csv`,
+      ["Nama guru", "Email akun", "NIP", "WhatsApp", "Wali kelas", "Status"],
+      filtered.map((g) => [
+        g.user?.name ?? "",
+        g.user?.email ?? "",
+        g.nip ?? "",
+        g.user?.no_whatsapp ?? "",
+        (g.kelas_wali ?? []).map((k) => k.nama_kelas).join(", "),
+        g.user?.status ?? "",
+      ]),
+    );
+    toast("Data guru diekspor", `${filtered.length} baris diunduh sebagai berkas CSV.`);
+  };
+
   return (
     <div className="page-stack">
       <Breadcrumb items={["Beranda", "Data guru"]} />
@@ -6617,7 +5333,7 @@ function MasterTeachersPage() {
         subtitle="Kelola data guru, akun masuk, dan penugasan wali kelas."
         actions={
           <>
-            <Button>Ekspor</Button>
+            <Button onClick={exportGuru}>Ekspor</Button>
             {canManage ? (
               <Button primary to="/operator/guru/baru">
                 Tambah guru
@@ -7038,6 +5754,27 @@ function MasterClassesPage() {
   const totalSiswa = rows.reduce((sum, k) => sum + (k.siswas_count ?? 0), 0);
   const waliCount = rows.filter((k) => k.wali_kelas_id).length;
 
+  const exportKelas = () => {
+    if (filtered.length === 0) {
+      toast("Tidak ada data untuk diekspor", "Ubah pencarian terlebih dahulu.");
+      return;
+    }
+
+    downloadCsv(
+      `data-kelas-${tanggalBerkas()}.csv`,
+      ["Nama kelas", "Tingkat", "Wali kelas", "Jumlah siswa", "Tahun ajaran", "Status"],
+      filtered.map((k) => [
+        k.nama_kelas,
+        k.tingkat,
+        k.wali_kelas?.user?.name ?? "",
+        k.siswas_count ?? 0,
+        k.tahun_ajaran?.tahun ?? "",
+        k.status,
+      ]),
+    );
+    toast("Data kelas diekspor", `${filtered.length} baris diunduh sebagai berkas CSV.`);
+  };
+
   return (
     <div className="page-stack">
       <Breadcrumb items={["Beranda", "Data kelas"]} />
@@ -7046,7 +5783,7 @@ function MasterClassesPage() {
         subtitle="Kelola kelas dan wali kelas pada tahun ajaran aktif."
         actions={
           <>
-            <Button>Ekspor</Button>
+            <Button onClick={exportKelas}>Ekspor</Button>
             {canManage ? (
               <Button primary to="/operator/kelas/baru">
                 Tambah kelas
@@ -7611,21 +6348,6 @@ function initials(name: string) {
     .toUpperCase();
 }
 
-function studentNis(student: Student) {
-  if (student.nis) return student.nis;
-  const entryYear = student.className.startsWith("VII ")
-    ? "26"
-    : student.className.startsWith("VIII")
-      ? "25"
-      : "24";
-  const grade = student.className.startsWith("VII ")
-    ? "07"
-    : student.className.startsWith("VIII")
-      ? "08"
-      : "09";
-  return `${entryYear}${grade}${String(student.id).padStart(3, "0")}`;
-}
-
 function mapSiswa(s: ApiSiswa): Student {
   return {
     id: s.id,
@@ -7639,6 +6361,34 @@ function mapSiswa(s: ApiSiswa): Student {
     namaWali: s.nama_wali,
     status: s.status,
   };
+}
+
+// Unduh tabel sebagai CSV. Pemisah ";" + BOM UTF-8 agar rapi dibuka di Excel
+// berbahasa Indonesia (kolom tidak menumpuk di satu sel, huruf beraksen aman).
+function downloadCsv(
+  filename: string,
+  headers: string[],
+  rows: Array<Array<string | number | null | undefined>>,
+) {
+  const escapeCell = (value: string | number | null | undefined) => {
+    const text = String(value ?? "").replace(/\r?\n/g, " ");
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+
+  const lines = [headers, ...rows].map((row) => row.map(escapeCell).join(";"));
+  const blob = new Blob([`\uFEFF${lines.join("\r\n")}`], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function tanggalBerkas() {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
 }
 
 export const router = createBrowserRouter([{ path: "*", Component: AppRoot }]);
