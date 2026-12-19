@@ -1369,7 +1369,7 @@ type RekapResponse = {
 };
 
 function DailyRecap() {
-  const [tanggal, setTanggal] = useState(() => new Date().toISOString().slice(0, 10));
+  const [tanggal, setTanggal] = useState(() => tanggalLokal());
   const [kelasFilter, setKelasFilter] = useState("Semua");
   const [search, setSearch] = useState("");
   const [rekap, setRekap] = useState<RekapResponse | null>(null);
@@ -1636,7 +1636,7 @@ function SemesterStudentAttendanceTable() {
   let effectiveDays = 0;
   for (const cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
     const day = cursor.getDay();
-    const key = cursor.toISOString().slice(0, 10);
+    const key = tanggalLokal(cursor);
     if (day !== 0 && day !== 6 && !holidays.has(key)) effectiveDays += 1;
   }
   const rows = students.map((student, index) => {
@@ -4431,7 +4431,7 @@ function TodayPage() {
   const { toast } = useApp();
   const [rows, setRows] = useState<ApiAbsensiRow[]>([]);
   const [classes, setClasses] = useState<ApiKelas[]>([]);
-  const [tanggal, setTanggal] = useState(() => new Date().toISOString().slice(0, 10));
+  const [tanggal, setTanggal] = useState(() => tanggalLokal());
   const [kelasId, setKelasId] = useState("");
   const [statusFilter, setStatusFilter] = useState("Semua");
   const [search, setSearch] = useState("");
@@ -4722,6 +4722,13 @@ function Description({ rows }: { rows: (string | number)[][] }) {
 // ============================================================
 // MASTER DATA TERHUBUNG API LARAVEL
 // ============================================================
+
+// Tanggal hari ini (YYYY-MM-DD) menurut kalender lokal perangkat, bukan UTC.
+// Mencegah filter tanggal bergeser sehari pada dini hari WIB (00.00–07.00).
+function tanggalLokal(date: Date = new Date()) {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 
 function formatTanggal(value: string) {
   if (!value) return "—";
