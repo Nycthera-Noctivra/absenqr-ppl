@@ -108,7 +108,7 @@ class AbsensiController extends Controller
             'jam_masuk'       => now()->format('H:i:s'),
             'metode'          => 'Scan QR',
         ]);
-
+dispatch(fn () => app(\App\Services\WhatsappService::class)->kirimAbsensi($absensi))->afterResponse();
         return response()->json([
             'message' => 'Absensi berhasil dicatat!',
             'data'    => $absensi->load('siswa.kelas'),
@@ -190,7 +190,7 @@ class AbsensiController extends Controller
             'metode'          => 'Manual',
             'keterangan'      => $validated['keterangan'] ?? null,
         ]);
-
+dispatch(fn () => app(\App\Services\WhatsappService::class)->kirimAbsensi($absensi))->afterResponse();
         return response()->json([
             'message' => 'Absensi manual berhasil disimpan.',
             'data'    => $absensi->load('siswa.kelas'),
@@ -238,7 +238,7 @@ class AbsensiController extends Controller
                 'keterangan' => $validated['alasan'],
             ]);
         });
-
+dispatch(fn () => app(\App\Services\WhatsappService::class)->kirimAbsensi($absensi))->afterResponse();
         return response()->json([
             'message' => 'Koreksi absensi berhasil disimpan.',
             'data'    => $absensi->fresh(['siswa.kelas', 'guru.user']),
