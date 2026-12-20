@@ -323,11 +323,7 @@ function RouteView() {
   const { role } = useApp();
   const { pathname } = useLocation();
   if (pathname === "/") return <Navigate to="/login" replace />;
-  if (
-    pathname.startsWith("/login") ||
-    pathname.startsWith("/lupa-password") ||
-    pathname.startsWith("/ganti-password")
-  )
+  if (pathname.startsWith("/login") || pathname.startsWith("/ganti-password"))
     return <AuthPage />;
   if (pathname.startsWith("/operator") && role !== "operator")
     return <Navigate to="/login" replace />;
@@ -351,19 +347,21 @@ function RouteView() {
 function AuthPage() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { setRole } = useApp();
+  const { setRole, role } = useApp();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
-  const [seconds, setSeconds] = useState(45);
+  const [current, setCurrent] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [saving, setSaving] = useState(false);
 
+  // Ganti password hanya untuk pengguna yang sudah masuk.
   useEffect(() => {
-    if (pathname !== "/lupa-password/terkirim" || seconds <= 0) return;
-    const id = window.setInterval(() => setSeconds((s) => s - 1), 1000);
-    return () => clearInterval(id);
-  }, [pathname, seconds]);
+    if (pathname === "/ganti-password" && !sessionStorage.getItem("token")) {
+      navigate("/login", { replace: true });
+    }
+  }, [pathname]);
 
   const login = async (e: FormEvent) => {
     e.preventDefault();
@@ -388,6 +386,7 @@ function AuthPage() {
 
       sessionStorage.setItem("token", data.token);
       sessionStorage.setItem("userName", data.user.name || "");
+      setPassword("");
       setRole(data.user.role);
       navigate(
         data.user.role === "operator"
@@ -399,31 +398,25 @@ function AuthPage() {
     }
   };
 
-  const isSent = pathname === "/lupa-password/terkirim";
-  const isForgot = pathname === "/lupa-password";
   const isReset = pathname === "/ganti-password";
   const isSuccess = pathname === "/ganti-password/berhasil";
-  const title = isSent
-    ? "Periksa email Anda"
-    : isForgot
-      ? "Lupa password?"
-      : isReset
-        ? "Buat password baru"
-        : isSuccess
-          ? "Password berhasil diubah"
-          : "Selamat datang kembali";
-  const desc = isSent
-    ? "Jika email terdaftar, tautan untuk membuat password baru telah dikirim ke w***@sekolah.sch.id. Tautan berlaku 30 menit."
-    : isForgot
-      ? "Masukkan email akun Anda. Kami akan mengirim tautan untuk membuat password baru."
-      : isReset
-        ? "Gunakan password yang belum pernah dipakai sebelumnya. Minimal 8 karakter, kombinasi huruf dan angka."
-        : isSuccess
-          ? "Anda sekarang dapat masuk menggunakan password baru."
-          : "Masuk menggunakan akun guru atau operator SMP Negeri 2 Kwadungan.";
+  const dashboardPath =
+    role === "operator" ? "/operator/dashboard" : "/guru/dashboard";
+  const title = isReset
+    ? "Ganti password"
+    : isSuccess
+      ? "Password berhasil diubah"
+      : "Selamat datang kembali";
+  const desc = isReset
+    ? "Masukkan password saat ini, lalu buat password baru. Minimal 8 karakter, kombinasi huruf dan angka."
+    : isSuccess
+      ? "Gunakan password baru pada saat masuk berikutnya."
+      : "Masuk menggunakan akun guru atau operator SMP Negeri 2 Kwadungan.";
 
-  const submitReset = (e: FormEvent) => {
+  const submitReset = async (e: FormEvent) => {
     e.preventDefault();
+    setError("");
+    if (!current) return setError("Masukkan password saat ini.");
     if (
       password.length < 8 ||
       !/[A-Za-z]/.test(password) ||
@@ -434,7 +427,25 @@ function AuthPage() {
       );
     if (password !== confirm)
       return setError("Konfirmasi password harus sama dengan password baru.");
-    navigate("/ganti-password/berhasil");
+    setSaving(true);
+    try {
+      await api("/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: current,
+          password,
+          password_confirmation: confirm,
+        }),
+      });
+      setCurrent("");
+      setPassword("");
+      setConfirm("");
+      navigate("/ganti-password/berhasil");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -448,13 +459,13 @@ function AuthPage() {
         <button
           className="back-link"
           onClick={() =>
-            navigate(pathname === "/login" ? "/profil-sekolah" : "/login")
+            navigate(pathname === "/login" ? "/profil-sekolah" : dashboardPath)
           }
         >
           <Icon name="arrow" />{" "}
           {pathname === "/login"
             ? "Kembali ke profil sekolah"
-            : "Kembali ke halaman masuk"}
+            : "Kembali ke dashboard"}
         </button>
         <div className="auth-brand">
           <img src="/logo-smpn2.png" alt="Logo SMP Negeri 2 Kwadungan" />
@@ -485,7 +496,7 @@ function AuthPage() {
                 : error}
             </Notice>
           )}
-          {!isForgot && !isSent && !isReset && !isSuccess && (
+          {!isReset && !isSuccess && (
             <form className="form-stack" onSubmit={login}>
               <Field label="Username atau email">
                 <div className="input-wrap">
@@ -524,7 +535,9 @@ function AuthPage() {
                 <label className="check">
                   <input type="checkbox" /> Ingat saya
                 </label>
-                <Link to="/lupa-password">Lupa password?</Link>
+                <span className="muted">
+                  Lupa password? Hubungi operator sekolah.
+                </span>
               </div>
               <button className="btn primary wide">
                 <Icon name="logout" />
@@ -532,58 +545,17 @@ function AuthPage() {
               </button>
             </form>
           )}
-          {isForgot && (
-            <form
-              className="form-stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                navigate("/lupa-password/terkirim");
-              }}
-            >
-              <Field label="Email akun">
-                <div className="input-wrap">
-                  <input
-                    type="email"
-                    required
-                    placeholder="Masukkan email akun"
-                  />
-                  <Icon name="user" />
-                </div>
-              </Field>
-              <button className="btn primary wide">Kirim tautan reset</button>
-            </form>
-          )}
-          {isSent && (
-            <div className="form-stack">
-              <button
-                className="btn primary wide"
-                onClick={() => navigate("/login")}
-              >
-                Kembali ke halaman masuk
-              </button>
-              <p className="center muted">
-                Belum menerima email?{" "}
-                {seconds ? (
-                  `Kirim ulang tautan dalam 00:${String(seconds).padStart(2, "0")}`
-                ) : (
-                  <button
-                    className="link-button"
-                    onClick={() => setSeconds(45)}
-                  >
-                    Kirim ulang tautan
-                  </button>
-                )}
-              </p>
-              <button
-                className="demo-link"
-                onClick={() => navigate("/ganti-password")}
-              >
-                Simulasi: buka tautan di email
-              </button>
-            </div>
-          )}
           {isReset && (
             <form className="form-stack" onSubmit={submitReset}>
+              <Field label="Password saat ini">
+                <input
+                  type="password"
+                  value={current}
+                  onChange={(e) => setCurrent(e.target.value)}
+                  placeholder="Masukkan password saat ini"
+                  autoComplete="current-password"
+                />
+              </Field>
               <Field
                 label="Password baru"
                 hint="Minimal 8 karakter, kombinasi huruf dan angka."
@@ -611,16 +583,17 @@ function AuthPage() {
                   placeholder="Ulangi password baru"
                 />
               </Field>
-              <button className="btn primary wide">Simpan password baru</button>
+              <button className="btn primary wide" disabled={saving}>
+                {saving ? "Menyimpan…" : "Simpan password baru"}
+              </button>
             </form>
           )}
           {isSuccess && (
             <button
               className="btn primary wide"
-              onClick={() => navigate("/login")}
+              onClick={() => navigate(dashboardPath)}
             >
-              <Icon name="logout" />
-              Masuk
+              Kembali ke dashboard
             </button>
           )}
           {!isSuccess && (
@@ -632,26 +605,20 @@ function AuthPage() {
               </div>
               <div className="auth-help">
                 <span>
-                  {isForgot || isSent
-                    ? "Tidak bisa mengakses email Anda?"
-                    : isReset
-                      ? "Tautan reset tidak berfungsi?"
-                      : "Belum punya akun atau lupa akses?"}
+                  {isReset
+                    ? "Lupa password saat ini?"
+                    : "Belum punya akun atau lupa akses?"}
                 </span>
-                <b>Hubungi admin sekolah</b>
+                <b>Hubungi operator sekolah</b>
               </div>
             </>
           )}
           <Notice>
-            {isForgot
-              ? "Tautan reset dikirim ke email terdaftar dan berlaku selama 30 menit."
-              : isSent
-                ? "Periksa juga folder spam jika email belum terlihat di kotak masuk."
-                : isReset
-                  ? "Setelah disimpan, masuk kembali dengan password baru Anda."
-                  : isSuccess
-                    ? "Jika bukan Anda yang mengubah password, segera hubungi admin sekolah."
-                    : "Gunakan perangkat pribadi. Keluar dari akun setelah selesai, terutama pada perangkat bersama."}
+            {isReset
+              ? "Password lama Anda tidak dapat dipakai lagi setelah password baru disimpan."
+              : isSuccess
+                ? "Jika bukan Anda yang mengubah password, segera hubungi operator sekolah."
+                : "Gunakan perangkat pribadi. Keluar dari akun setelah selesai, terutama pada perangkat bersama."}
           </Notice>
         </div>
         <small className="copyright">© 2026 SMP Negeri 2 Kwadungan</small>
@@ -6590,6 +6557,24 @@ function MasterTeacherForm({
         return;
       }
     }
+    // Saat mengubah guru, password hanya diganti jika salah satu kolomnya diisi.
+    const gantiPassword = edit && (domPassword !== "" || domConfirm !== "");
+    if (gantiPassword) {
+      if (
+        domPassword.length < 8 ||
+        !/[A-Za-z]/.test(domPassword) ||
+        !/\d/.test(domPassword)
+      ) {
+        setError(
+          "Password baru minimal 8 karakter dan harus memuat huruf serta angka.",
+        );
+        return;
+      }
+      if (domPassword !== domConfirm) {
+        setError("Konfirmasi password harus sama dengan password baru.");
+        return;
+      }
+    }
 
     setSaving(true);
     setError("");
@@ -6603,8 +6588,14 @@ function MasterTeacherForm({
         nip: domNip.trim() || null,
         wali_kelas_id: waliKelasId ? Number(waliKelasId) : null,
       };
-      if (edit) payload.status = status;
-      else payload.password = domPassword;
+
+      if (edit) {
+        payload.status = status;
+        if (gantiPassword) {
+          payload.password = domPassword;
+          payload.password_confirmation = domConfirm;
+        }
+      } else payload.password = domPassword;
 
       const res = await api<{ message: string }>(
         edit ? `/gurus/${teacherId}` : "/gurus",
@@ -6715,34 +6706,42 @@ function MasterTeacherForm({
                 }}
               />
             </Field>
-            {!edit && (
-              <>
-                <Field
-                  label="Kata sandi awal"
-                  required
-                  hint="Minimal 8 karakter, kombinasi huruf dan angka."
-                >
-                  <input
-                    ref={passwordRef}
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </Field>
-                <Field
-                  label="Konfirmasi kata sandi"
-                  required
-                  hint="Harus sama dengan kata sandi awal."
-                >
-                  <input
-                    ref={confirmRef}
-                    type="password"
-                    value={confirm}
-                    onChange={(e) => setConfirm(e.target.value)}
-                  />
-                </Field>
-              </>
-            )}
+            <Field
+              label={edit ? "Password baru" : "Kata sandi awal"}
+              required={!edit}
+              hint={
+                edit
+                  ? "Kosongkan jika tidak diubah. Minimal 8 karakter, huruf dan angka. Guru akan keluar dari semua perangkat."
+                  : "Minimal 8 karakter, kombinasi huruf dan angka."
+              }
+            >
+              <input
+                ref={passwordRef}
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+            <Field
+              label={
+                edit ? "Konfirmasi password baru" : "Konfirmasi kata sandi"
+              }
+              required={!edit}
+              hint={
+                edit
+                  ? "Isi jika password baru diisi."
+                  : "Harus sama dengan kata sandi awal."
+              }
+            >
+              <input
+                ref={confirmRef}
+                type="password"
+                autoComplete="new-password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+              />
+            </Field>
             {edit && (
               <Field label="Status guru" required>
                 <select
