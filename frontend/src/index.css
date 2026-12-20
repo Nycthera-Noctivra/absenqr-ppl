@@ -440,7 +440,12 @@ footer {
   align-items: flex-end;
   justify-content: space-around;
   padding: 10px 20px 0;
-  background: repeating-linear-gradient(to top, transparent 0, transparent 49px, #edf1f6 50px);
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0,
+    transparent 49px,
+    #edf1f6 50px
+  );
 }
 .bar-col {
   height: 100%;
@@ -1229,6 +1234,11 @@ dd {
 .matrix .off {
   background: #eef2f6;
   color: #64748b;
+}
+.matrix .kosong {
+  background: #fff7e6;
+  color: #8a5700;
+  font-weight: 700;
 }
 .analysis-grid {
   display: grid;

@@ -1688,153 +1688,385 @@ function DailyRecap() {
     </>
   );
 }
+
+type RekapAngka = {
+  presensi: number;
+  hadir: number;
+  sakit: number;
+  izin: number;
+  dispensasi: number;
+  alpa: number;
+  tanpa_keterangan: number;
+  persentase: number;
+};
+
+type RekapTahunAjaran = {
+  id: number;
+  tahun: string;
+  semester: string;
+  tanggal_mulai: string;
+  tanggal_selesai: string;
+} | null;
+
+type RekapBulananResponse = {
+  bulan: string;
+  kelas: { id: number; nama_kelas: string; wali_kelas: string };
+  tahun_ajaran: RekapTahunAjaran;
+  hari_efektif: number;
+  hari: {
+    tanggal: string;
+    hari: number;
+    nama_hari: string;
+    akhir_pekan: boolean;
+    efektif: boolean;
+    berlangsung: boolean;
+  }[];
+  summary: RekapAngka & { total_siswa: number };
+  siswa: (RekapAngka & {
+    siswa_id: number;
+    nama: string;
+    nis: string;
+    nisn: string;
+    status: Record<string, string>;
+  })[];
+};
+
+type RekapKelasRow = RekapAngka & {
+  kelas_id: number;
+  nama_kelas: string;
+  tingkat: string;
+  wali_kelas: string;
+  total_siswa: number;
+};
+
+type RekapPerKelasResponse = {
+  tahun_ajaran: RekapTahunAjaran;
+  periode: { mulai: string; selesai: string; hari_efektif: number };
+  summary: RekapAngka & { total_siswa: number; total_kelas: number };
+  per_kelas: RekapKelasRow[];
+  tertinggi: RekapKelasRow | null;
+  perlu_perhatian: RekapKelasRow | null;
+};
+
+type RekapSemesterResponse = {
+  kelas: { id: number; nama_kelas: string; wali_kelas: string };
+  tahun_ajaran: RekapTahunAjaran;
+  periode: { mulai: string; selesai: string; hari_efektif: number };
+  summary: RekapAngka & { total_siswa: number };
+  siswa: (RekapAngka & {
+    siswa_id: number;
+    nama: string;
+    nis: string;
+    nisn: string;
+  })[];
+};
+
+const persenText = (value: number) =>
+  `${Number(value).toFixed(1).replace(".", ",")}%`;
+
+const persenTone = (value: number) =>
+  value >= 95 ? "high" : value >= 90 ? "medium" : "low";
+
+const tidakHadir = (r: RekapAngka) => r.sakit + r.izin + r.dispensasi + r.alpa;
+
+const rincianTidakHadir = (r: RekapAngka) =>
+  `S ${r.sakit} · I ${r.izin} · D ${r.dispensasi} · A ${r.alpa}` +
+  (r.tanpa_keterangan > 0 ? ` · Tanpa ket. ${r.tanpa_keterangan}` : "");
+
+function labelBulan(bulan: string) {
+  const [y, m] = bulan.split("-").map(Number);
+  if (!y || !m) return bulan;
+  return new Date(y, m - 1, 1).toLocaleDateString("id-ID", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
+const statusHuruf: Record<string, string> = {
+  Hadir: "H",
+  Sakit: "S",
+  Izin: "I",
+  Dispensasi: "D",
+  Alpa: "A",
+};
+
 function MonthlyRecap() {
-  const rows = [
-    "Aditya Pratama",
-    "Aisyah Putri Ramadhani",
-    "Bagas Dwi Saputra",
-    "Citra Ayu Lestari",
-    "Dimas Febriansyah",
-    "Farhan Maulana",
-    "Nabila Zahra",
-    "Rizky Ramadhan",
-    "Salsabila Nur Aini",
-  ];
+  const [bulan, setBulan] = useState(() => tanggalLokal().slice(0, 7));
+  const [kelasId, setKelasId] = useState("");
+  const [kelasList, setKelasList] = useState<ApiKelas[]>([]);
+  const [data, setData] = useState<RekapBulananResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    apiList<ApiKelas>("/kelas")
+      .then(setKelasList)
+      .catch(() => {});
+  }, []);
+
+  const load = async () => {
+    if (!bulan) return;
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ bulan });
+      if (kelasId) params.set("kelas_id", kelasId);
+      const res = await api<RekapBulananResponse>(
+        `/absensi/rekap/bulanan?${params.toString()}`,
+      );
+      setData(res);
+      if (!kelasId) setKelasId(String(res.kelas.id));
+    } catch (err) {
+      setData(null);
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, [bulan, kelasId]);
+
+  const summary = data?.summary;
+  const n = data?.hari_efektif ?? 0;
+  const pctHadir = summary?.presensi
+    ? `${persenText(summary.persentase)} dari presensi`
+    : "Belum ada presensi";
+
   return (
     <>
-      <FilterPanel type="monthly" />
+      <Card className="filter-panel monthly">
+        <Field label="Periode">
+          <input
+            type="month"
+            value={bulan}
+            onChange={(e) => setBulan(e.target.value)}
+          />
+        </Field>
+        <Field label="Kelas">
+          <select value={kelasId} onChange={(e) => setKelasId(e.target.value)}>
+            {!kelasId && <option value="">Memuat…</option>}
+            {kelasList.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.nama_kelas}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Button primary onClick={() => void load()}>
+          <Icon name="filter" />
+          Muat ulang
+        </Button>
+      </Card>
+      {error && (
+        <Notice type="error" title="Gagal memuat rekap bulanan">
+          {error}
+        </Notice>
+      )}
       <div className="kpi-grid four">
-        <KPI label="Hari efektif berjalan" value="5" sub="2–6 November 2026" />
-        <KPI label="Presensi siswa" value="160" sub="32 siswa × 5 hari" />
-        <KPI label="Hadir" value="151" sub="94,4% dari presensi" />
-        <KPI label="Tidak hadir" value="9" sub="S 3 · I 2 · D 1 · A 3" />
+        <KPI
+          label="Hari efektif"
+          value={n}
+          sub={data ? labelBulan(data.bulan) : "—"}
+        />
+        <KPI
+          label="Presensi siswa"
+          value={summary?.presensi ?? 0}
+          sub={`${summary?.total_siswa ?? 0} siswa × ${n} hari`}
+        />
+        <KPI label="Hadir" value={summary?.hadir ?? 0} sub={pctHadir} />
+        <KPI
+          label="Tidak hadir"
+          value={summary ? tidakHadir(summary) : 0}
+          sub={summary ? rincianTidakHadir(summary) : "—"}
+        />
       </div>
       <Card className="table-card matrix">
         <SectionTitle
-          title="Kelas VII A · November 2026"
-          subtitle="32 siswa · Tahun ajaran 2026/2027 · Semester ganjil"
+          title={
+            data
+              ? `Kelas ${data.kelas.nama_kelas} · ${labelBulan(data.bulan)}`
+              : "Matriks kehadiran"
+          }
+          subtitle={
+            data
+              ? `${data.siswa.length} siswa · Wali kelas ${data.kelas.wali_kelas}` +
+                (data.tahun_ajaran
+                  ? ` · Tahun ajaran ${data.tahun_ajaran.tahun} · Semester ${data.tahun_ajaran.semester}`
+                  : "")
+              : "Memuat data…"
+          }
         />
         <table>
           <thead>
             <tr>
               <th>Nama siswa / NISN</th>
-              {Array.from({ length: 10 }, (_, i) => (
-                <th key={i}>{String(i + 1).padStart(2, "0")}</th>
+              {(data?.hari ?? []).map((h) => (
+                <th
+                  key={h.tanggal}
+                  title={`${h.nama_hari}, ${formatTanggal(h.tanggal)}`}
+                >
+                  {String(h.hari).padStart(2, "0")}
+                </th>
               ))}
               <th>Hadir</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((n, i) => (
-              <tr key={n}>
-                <td>
-                  <b>{n}</b>
-                  <small>01324567{String(i + 1).padStart(2, "0")}</small>
-                </td>
-                <td className="off">·</td>
-                {[
-                  "H",
-                  "H",
-                  "H",
-                  "H",
-                  i === 3
-                    ? "I"
-                    : i === 4
-                      ? "D"
-                      : i === 5
-                        ? "A"
-                        : i === 8
-                          ? "S"
-                          : "H",
-                ].map((x, j) => (
-                  <td key={j}>
-                    <Badge
-                      status={
-                        x === "H"
-                          ? "hadir"
-                          : x === "I"
-                            ? "izin"
-                            : x === "D"
-                              ? "dispensasi"
-                              : x === "A"
-                                ? "alpa"
-                                : "sakit"
-                      }
-                    >
-                      {x}
-                    </Badge>
-                  </td>
-                ))}
-                <td className="off">·</td>
-                <td className="off">·</td>
-                <td>
-                  <b>{(i > 2 && i < 6) || i === 8 ? "4/5" : "5/5"}</b>
+            {loading && (
+              <tr>
+                <td colSpan={(data?.hari.length ?? 30) + 2}>
+                  Memuat rekap bulanan…
                 </td>
               </tr>
-            ))}
+            )}
+            {!loading && data && data.siswa.length === 0 && (
+              <tr>
+                <td colSpan={data.hari.length + 2}>
+                  Belum ada siswa aktif di kelas ini.
+                </td>
+              </tr>
+            )}
+            {!loading &&
+              data?.siswa.map((s) => (
+                <tr key={s.siswa_id}>
+                  <td>
+                    <b>{s.nama}</b>
+                    <small>{s.nisn}</small>
+                  </td>
+                  {data.hari.map((h) => {
+                    const status = s.status[h.tanggal];
+                    if (status)
+                      return (
+                        <td key={h.tanggal}>
+                          <Badge status={status}>{statusHuruf[status]}</Badge>
+                        </td>
+                      );
+                    if (!h.berlangsung)
+                      return (
+                        <td key={h.tanggal} className="off">
+                          —
+                        </td>
+                      );
+                    if (h.efektif)
+                      return (
+                        <td
+                          key={h.tanggal}
+                          className="kosong"
+                          title="Hari efektif, belum ada catatan absensi"
+                        >
+                          ?
+                        </td>
+                      );
+                    return (
+                      <td key={h.tanggal} className="off">
+                        ·
+                      </td>
+                    );
+                  })}
+                  <td>
+                    <b>
+                      {s.hadir}/{s.presensi}
+                    </b>
+                  </td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </Card>
       <Notice>
-        Kolom abu-abu (·) adalah hari libur. Tanda — berarti tanggal belum
-        berlangsung.
+        Hari efektif adalah tanggal yang memiliki catatan absensi di sekolah.
+        Kolom abu-abu (·) adalah hari libur atau akhir pekan tanpa absensi, —
+        berarti tanggal belum berlangsung, dan ? berarti hari efektif tetapi
+        siswa belum memiliki catatan.
       </Notice>
     </>
   );
 }
-function SemesterStudentAttendanceTable() {
-  const students = buildClassQrStudents("VII A");
-  const start = new Date("2026-07-13T00:00:00");
-  const end = new Date("2026-11-06T00:00:00");
-  const holidays = new Set(["2026-08-17"]);
-  let effectiveDays = 0;
-  for (
-    const cursor = new Date(start);
-    cursor <= end;
-    cursor.setDate(cursor.getDate() + 1)
-  ) {
-    const day = cursor.getDay();
-    const key = tanggalLokal(cursor);
-    if (day !== 0 && day !== 6 && !holidays.has(key)) effectiveDays += 1;
-  }
-  const rows = students.map((student, index) => {
-    const seed = Number(student.nis.slice(-5));
-    let sakit = seed % 6;
-    let izin = Math.floor(seed / 7) % 5;
-    let dispensasi = Math.floor(seed / 11) % 3;
-    let alpa = Math.floor(seed / 13) % 4;
-    if ([5, 17, 28].includes(index)) {
-      sakit += 3;
-      izin += 2;
-      alpa += 2;
+
+function SemesterStudentAttendanceTable({
+  kelasOptions,
+  taId,
+  mulai,
+  selesai,
+}: {
+  kelasOptions: { id: number; nama_kelas: string }[];
+  taId: string;
+  mulai: string;
+  selesai: string;
+}) {
+  const [kelasId, setKelasId] = useState("");
+  const [data, setData] = useState<RekapSemesterResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  // Pilih kelas pertama bila kelas terpilih tidak ada di daftar (mis. ganti tahun ajaran).
+  useEffect(() => {
+    if (!kelasOptions.some((k) => String(k.id) === kelasId)) {
+      setKelasId(kelasOptions[0] ? String(kelasOptions[0].id) : "");
     }
-    const absent = Math.min(effectiveDays, sakit + izin + dispensasi + alpa);
-    const hadir = effectiveDays - absent;
-    const percentage = effectiveDays ? (hadir / effectiveDays) * 100 : 0;
-    return { student, hadir, sakit, izin, dispensasi, alpa, percentage };
-  });
-  const totals = rows.reduce(
-    (sum, row) => ({
-      hadir: sum.hadir + row.hadir,
-      sakit: sum.sakit + row.sakit,
-      izin: sum.izin + row.izin,
-      dispensasi: sum.dispensasi + row.dispensasi,
-      alpa: sum.alpa + row.alpa,
-    }),
-    { hadir: 0, sakit: 0, izin: 0, dispensasi: 0, alpa: 0 },
-  );
-  const totalPercentage = (totals.hadir / (rows.length * effectiveDays)) * 100;
-  const formatPercent = (value: number) =>
-    `${value.toFixed(1).replace(".", ",")}%`;
-  const tone = (value: number) =>
-    value >= 95 ? "high" : value >= 90 ? "medium" : "low";
+  }, [kelasOptions]);
+
+  useEffect(() => {
+    if (!kelasId) {
+      setData(null);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setError("");
+    const params = new URLSearchParams({ kelas_id: kelasId });
+    if (taId) params.set("tahun_ajaran_id", taId);
+    if (mulai) params.set("mulai", mulai);
+    if (selesai) params.set("selesai", selesai);
+    api<RekapSemesterResponse>(`/absensi/rekap/semester?${params.toString()}`)
+      .then((res) => active && setData(res))
+      .catch((err) => {
+        if (!active) return;
+        setData(null);
+        setError(errorMessage(err));
+      })
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [kelasId, taId, mulai, selesai]);
+
+  const summary = data?.summary;
 
   return (
     <Card className="table-card semester-student-table">
       <SectionTitle
-        title="Kehadiran siswa · VII A"
-        subtitle={`32 siswa · Semester Ganjil 2026/2027 · 13 Juli–6 November 2026 · ${effectiveDays} hari efektif`}
+        title={`Kehadiran siswa${data ? ` · ${data.kelas.nama_kelas}` : ""}`}
+        subtitle={
+          data
+            ? `${data.siswa.length} siswa · ${data.periode.hari_efektif} hari efektif · ${formatTanggal(data.periode.mulai)}–${formatTanggal(data.periode.selesai)}` +
+              (data.tahun_ajaran
+                ? ` · Semester ${data.tahun_ajaran.semester} ${data.tahun_ajaran.tahun}`
+                : "")
+            : "Pilih kelas untuk melihat rekap per siswa."
+        }
+        action={
+          <select
+            aria-label="Kelas"
+            style={{ width: 160 }}
+            value={kelasId}
+            onChange={(e) => setKelasId(e.target.value)}
+          >
+            {kelasOptions.map((k) => (
+              <option key={k.id} value={k.id}>
+                {k.nama_kelas}
+              </option>
+            ))}
+          </select>
+        }
       />
+      {error && (
+        <Notice type="error" title="Gagal memuat rekap siswa">
+          {error}
+        </Notice>
+      )}
       <div className="semester-table-scroll">
         <table>
           <thead>
@@ -1846,109 +2078,337 @@ function SemesterStudentAttendanceTable() {
               <th>Izin</th>
               <th>Dispensasi</th>
               <th>Alpa</th>
+              <th>Tanpa ket.</th>
               <th>Kehadiran</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => (
-              <tr key={row.student.code}>
-                <td>{index + 1}</td>
-                <td>
-                  <span className="person">
-                    <span className="avatar small">
-                      {initials(row.student.name)}
+            {loading && (
+              <tr>
+                <td colSpan={9}>Memuat rekap siswa…</td>
+              </tr>
+            )}
+            {!loading && data && data.siswa.length === 0 && (
+              <tr>
+                <td colSpan={9}>Belum ada siswa aktif di kelas ini.</td>
+              </tr>
+            )}
+            {!loading &&
+              data?.siswa.map((row, index) => (
+                <tr key={row.siswa_id}>
+                  <td>{index + 1}</td>
+                  <td>
+                    <span className="person">
+                      <span className="avatar small">{initials(row.nama)}</span>
+                      <span>
+                        <b>{row.nama}</b>
+                        <small>NIS {row.nis}</small>
+                      </span>
                     </span>
-                    <span>
-                      <b>{row.student.name}</b>
-                      <small>NIS {row.student.nis}</small>
-                    </span>
-                  </span>
+                  </td>
+                  <td>{row.hadir}</td>
+                  <td>{row.sakit}</td>
+                  <td>{row.izin}</td>
+                  <td>{row.dispensasi}</td>
+                  <td>{row.alpa}</td>
+                  <td>{row.tanpa_keterangan}</td>
+                  <td>
+                    <div
+                      className={`progress-cell semester-percent ${persenTone(row.persentase)}`}
+                    >
+                      <i>
+                        <span style={{ width: `${row.persentase}%` }} />
+                      </i>
+                      <b>{persenText(row.persentase)}</b>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            {!loading && data && summary && data.siswa.length > 0 && (
+              <tr className="total-row">
+                <td colSpan={2}>
+                  <b>Total · {summary.total_siswa} siswa</b>
                 </td>
-                <td>{row.hadir}</td>
-                <td>{row.sakit}</td>
-                <td>{row.izin}</td>
-                <td>{row.dispensasi}</td>
-                <td>{row.alpa}</td>
                 <td>
-                  <div
-                    className={`progress-cell semester-percent ${tone(row.percentage)}`}
+                  <b>{summary.hadir}</b>
+                </td>
+                <td>{summary.sakit}</td>
+                <td>{summary.izin}</td>
+                <td>{summary.dispensasi}</td>
+                <td>{summary.alpa}</td>
+                <td>{summary.tanpa_keterangan}</td>
+                <td>
+                  <b
+                    className={`percent-text ${persenTone(summary.persentase)}`}
                   >
-                    <i>
-                      <span style={{ width: `${row.percentage}%` }} />
-                    </i>
-                    <b>{formatPercent(row.percentage)}</b>
-                  </div>
+                    {persenText(summary.persentase)}
+                  </b>
                 </td>
               </tr>
-            ))}
-            <tr className="total-row">
-              <td colSpan={2}>
-                <b>Total · 32 siswa</b>
-              </td>
-              <td>
-                <b>{totals.hadir}</b>
-              </td>
-              <td>{totals.sakit}</td>
-              <td>{totals.izin}</td>
-              <td>{totals.dispensasi}</td>
-              <td>{totals.alpa}</td>
-              <td>
-                <b className={`percent-text ${tone(totalPercentage)}`}>
-                  {formatPercent(totalPercentage)}
-                </b>
-              </td>
-            </tr>
+            )}
           </tbody>
         </table>
       </div>
       <div className="table-footer">
-        <span>Menampilkan 32 dari 32 siswa</span>
-        <span>Semester Ganjil · Tahun ajaran 2026/2027</span>
+        <span>
+          {data ? `Menampilkan ${data.siswa.length} siswa` : "Belum ada data"}
+        </span>
+        <span>
+          {data?.tahun_ajaran
+            ? `Semester ${data.tahun_ajaran.semester} · Tahun ajaran ${data.tahun_ajaran.tahun}`
+            : ""}
+        </span>
       </div>
     </Card>
   );
 }
 
 function ClassRecap() {
+  const [taList, setTaList] = useState<ApiTahunAjaran[]>([]);
+  const [taId, setTaId] = useState("");
+  const [mulai, setMulai] = useState("");
+  const [selesai, setSelesai] = useState("");
+  const [applied, setApplied] = useState({ taId: "", mulai: "", selesai: "" });
+  const [data, setData] = useState<RekapPerKelasResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const load = async (p: { taId: string; mulai: string; selesai: string }) => {
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams();
+      if (p.taId) params.set("tahun_ajaran_id", p.taId);
+      if (p.mulai) params.set("mulai", p.mulai);
+      if (p.selesai) params.set("selesai", p.selesai);
+      const res = await api<RekapPerKelasResponse>(
+        `/absensi/rekap/kelas?${params.toString()}`,
+      );
+      setData(res);
+      // Isi kolom tanggal dengan rentang default dari server.
+      setMulai(res.periode.mulai);
+      setSelesai(res.periode.selesai);
+      setApplied({
+        taId: p.taId,
+        mulai: res.periode.mulai,
+        selesai: res.periode.selesai,
+      });
+    } catch (err) {
+      setData(null);
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    apiList<ApiTahunAjaran>("/tahun-ajarans")
+      .then((rows) => {
+        setTaList(rows);
+        const aktif = rows.find((r) => r.status === "Aktif") ?? rows[0];
+        if (aktif) setTaId(String(aktif.id));
+        else {
+          setLoading(false);
+          setError(
+            "Belum ada tahun ajaran. Tambahkan tahun ajaran terlebih dahulu.",
+          );
+        }
+      })
+      .catch((err) => {
+        setLoading(false);
+        setError(errorMessage(err));
+      });
+  }, []);
+
+  useEffect(() => {
+    if (taId) void load({ taId, mulai: "", selesai: "" });
+  }, [taId]);
+
+  const summary = data?.summary;
+  const hasPresensi = (summary?.presensi ?? 0) > 0;
+
   return (
     <>
-      <FilterPanel type="class" />
+      <Card className="filter-panel class">
+        <Field label="Tahun ajaran">
+          <select value={taId} onChange={(e) => setTaId(e.target.value)}>
+            {taList.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.tahun} · {t.semester}
+                {t.status === "Aktif" ? " (aktif)" : ""}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Tanggal mulai">
+          <input
+            type="date"
+            value={mulai}
+            onChange={(e) => setMulai(e.target.value)}
+          />
+        </Field>
+        <Field label="Tanggal selesai">
+          <input
+            type="date"
+            value={selesai}
+            min={mulai}
+            onChange={(e) => setSelesai(e.target.value)}
+          />
+        </Field>
+        <Button primary onClick={() => void load({ taId, mulai, selesai })}>
+          <Icon name="filter" />
+          Terapkan
+        </Button>
+      </Card>
+      {error && (
+        <Notice type="error" title="Gagal memuat rekap per kelas">
+          {error}
+        </Notice>
+      )}
       <div className="kpi-grid four">
         <KPI
           label="Kehadiran keseluruhan"
-          value="94,0%"
-          sub="1.354 dari 1.440 presensi"
+          value={summary && hasPresensi ? persenText(summary.persentase) : "—"}
+          sub={
+            summary
+              ? `${summary.hadir} dari ${summary.presensi} presensi`
+              : "Memuat…"
+          }
         />
         <KPI
           label="Siswa terdaftar"
-          value="288"
-          sub="9 kelas · 32 siswa per kelas"
+          value={summary?.total_siswa ?? 0}
+          sub={`${summary?.total_kelas ?? 0} kelas`}
         />
-        <KPI label="Hari efektif" value="5" sub="2–6 November 2026" />
-        <KPI label="Tidak hadir" value="86" sub="S 34 · I 22 · D 12 · A 18" />
+        <KPI
+          label="Hari efektif"
+          value={data?.periode.hari_efektif ?? 0}
+          sub={
+            data
+              ? `${formatTanggal(data.periode.mulai)}–${formatTanggal(data.periode.selesai)}`
+              : "—"
+          }
+        />
+        <KPI
+          label="Tidak hadir"
+          value={summary ? tidakHadir(summary) : 0}
+          sub={summary ? rincianTidakHadir(summary) : "—"}
+        />
       </div>
-      <div className="analysis-grid">
-        <Card>
-          <span>Kehadiran tertinggi</span>
-          <strong>95,6%</strong>
-          <h2>VIII A</h2>
-          <p>153 dari 160 presensi · Wali kelas Dewi Lestari</p>
-        </Card>
-        <Card>
-          <span>Perlu perhatian</span>
-          <strong>92,5%</strong>
-          <h2>VIII C</h2>
-          <p>148 dari 160 presensi · 6 sakit, 4 izin, 2 alpa</p>
-        </Card>
-      </div>
-      <SemesterStudentAttendanceTable />
+      {data?.tertinggi && (
+        <div className="analysis-grid">
+          <Card>
+            <span>Kehadiran tertinggi</span>
+            <strong>{persenText(data.tertinggi.persentase)}</strong>
+            <h2>{data.tertinggi.nama_kelas}</h2>
+            <p>
+              {data.tertinggi.hadir} dari {data.tertinggi.presensi} presensi ·
+              Wali kelas {data.tertinggi.wali_kelas}
+            </p>
+          </Card>
+          {data.perlu_perhatian ? (
+            <Card>
+              <span>Perlu perhatian</span>
+              <strong>{persenText(data.perlu_perhatian.persentase)}</strong>
+              <h2>{data.perlu_perhatian.nama_kelas}</h2>
+              <p>
+                {data.perlu_perhatian.hadir} dari{" "}
+                {data.perlu_perhatian.presensi} presensi ·{" "}
+                {data.perlu_perhatian.sakit} sakit, {data.perlu_perhatian.izin}{" "}
+                izin, {data.perlu_perhatian.alpa} alpa
+              </p>
+            </Card>
+          ) : (
+            <Card>
+              <span>Perlu perhatian</span>
+              <strong>—</strong>
+              <h2>Belum ada pembanding</h2>
+              <p>Dibutuhkan minimal dua kelas dengan data absensi.</p>
+            </Card>
+          )}
+        </div>
+      )}
+      <Card className="table-card">
+        <SectionTitle
+          title="Perbandingan antar kelas"
+          subtitle={
+            data
+              ? `${data.per_kelas.length} kelas · ${data.periode.hari_efektif} hari efektif`
+              : "Memuat data…"
+          }
+        />
+        <table>
+          <thead>
+            <tr>
+              <th>Kelas</th>
+              <th>Wali kelas</th>
+              <th>Siswa</th>
+              <th>Hadir</th>
+              <th>Sakit</th>
+              <th>Izin</th>
+              <th>Dispensasi</th>
+              <th>Alpa</th>
+              <th>Tanpa ket.</th>
+              <th>Kehadiran</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && (
+              <tr>
+                <td colSpan={10}>Memuat rekap per kelas…</td>
+              </tr>
+            )}
+            {!loading && data && data.per_kelas.length === 0 && (
+              <tr>
+                <td colSpan={10}>Belum ada kelas pada tahun ajaran ini.</td>
+              </tr>
+            )}
+            {!loading &&
+              data?.per_kelas.map((r) => (
+                <tr key={r.kelas_id}>
+                  <td>
+                    <b>{r.nama_kelas}</b>
+                  </td>
+                  <td>{r.wali_kelas}</td>
+                  <td>{r.total_siswa}</td>
+                  <td>{r.hadir}</td>
+                  <td>{r.sakit}</td>
+                  <td>{r.izin}</td>
+                  <td>{r.dispensasi}</td>
+                  <td>{r.alpa}</td>
+                  <td>{r.tanpa_keterangan}</td>
+                  <td>
+                    <div className="progress-cell">
+                      <i>
+                        <span style={{ width: `${r.persentase}%` }} />
+                      </i>
+                      <b>{persenText(r.persentase)}</b>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </Card>
+      <SemesterStudentAttendanceTable
+        kelasOptions={(data?.per_kelas ?? []).map((k) => ({
+          id: k.kelas_id,
+          nama_kelas: k.nama_kelas,
+        }))}
+        taId={applied.taId}
+        mulai={applied.mulai}
+        selesai={applied.selesai}
+      />
       <Notice title="Dasar perhitungan">
         Persentase kehadiran = jumlah Hadir ÷ (jumlah siswa × hari efektif) ×
-        100%.
+        100%. Hari efektif adalah tanggal yang memiliki catatan absensi di
+        sekolah. “Tanpa ket.” adalah siswa yang tidak memiliki catatan pada hari
+        efektif (tidak otomatis dihitung Alpa).
       </Notice>
     </>
   );
 }
+
 function ExportModal({
   onClose,
   year,
