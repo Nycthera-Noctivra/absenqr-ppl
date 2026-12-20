@@ -348,53 +348,6 @@ function RouteView() {
   return <Navigate to="/login" replace />;
 }
 
-function AuthArt() {
-  return (
-    <section className="auth-art">
-      <div className="brand white">
-        <span className="logo">
-          <Icon name="school" size={24} />
-        </span>
-        <div>
-          <b>SMP Negeri 2</b>
-          <small>Kwadungan</small>
-        </div>
-      </div>
-      <div className="auth-copy">
-        <span className="eyebrow light">SETIAP KEHADIRAN BERARTI</span>
-        <h1>Lebih dekat dengan setiap langkah belajar siswa.</h1>
-        <p>
-          Kelola kehadiran dengan tertib. Bangun komunikasi yang baik antara
-          sekolah dan keluarga.
-        </p>
-      </div>
-      <div className="school-art">
-        <div className="sun" />
-        <div className="cloud c1" />
-        <div className="cloud c2" />
-        <div className="building">
-          <div className="roof" />
-          <b>SMP NEGERI 2</b>
-          <div className="windows">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <i key={i} />
-            ))}
-          </div>
-        </div>
-        <div className="students-art">
-          <i />
-          <i />
-          <i />
-        </div>
-      </div>
-      <div className="secure">
-        <Icon name="shield" size={16} /> Akses terbatas untuk warga sekolah yang
-        berwenang.
-      </div>
-    </section>
-  );
-}
-
 function AuthPage() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -486,7 +439,11 @@ function AuthPage() {
 
   return (
     <main className="auth-page">
-      <AuthArt />
+      <img
+        className="auth-bg"
+        src="/sekolah-smpn2.jpg"
+        alt="Gedung SMP Negeri 2 Kwadungan"
+      />
       <section className="auth-panel">
         <button
           className="back-link"
@@ -499,6 +456,13 @@ function AuthPage() {
             ? "Kembali ke profil sekolah"
             : "Kembali ke halaman masuk"}
         </button>
+        <div className="auth-brand">
+          <img src="/logo-smpn2.png" alt="Logo SMP Negeri 2 Kwadungan" />
+          <div>
+            <b>SMP Negeri 2</b>
+            <small>Kwadungan</small>
+          </div>
+        </div>
         <div className="auth-form">
           <div className="auth-heading">
             <span className="eyebrow green">
@@ -749,7 +713,7 @@ function Shell({
       <aside className="sidebar">
         <div className="brand">
           <span className="logo">
-            <Icon name="school" size={23} />
+            <img src="/logo-smpn2.png" alt="Logo SMP Negeri 2 Kwadungan" />
           </span>
           <div>
             <b>SMP Negeri 2</b>

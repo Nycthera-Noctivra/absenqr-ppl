@@ -78,10 +78,15 @@ p {
   width: 40px;
   height: 40px;
   border-radius: 8px;
-  background: #1e3a8a;
+  background: transparent;
   display: grid;
   place-items: center;
   color: #fff;
+}
+.brand .logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .brand b {
   display: block;
@@ -96,6 +101,7 @@ p {
 .brand.white .logo {
   background: #fff;
   color: #1e3a8a;
+  padding: 3px;
 }
 .brand.white small {
   color: #dfe8ff;
@@ -2157,11 +2163,23 @@ dd {
   margin-top: 4px;
 }
 .auth-page {
-  width: 1440px;
-  min-height: 1000px;
-  margin: 0 auto;
-  background: #fff;
+  position: relative;
+  min-height: 100vh;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+  overflow: hidden;
+  isolation: isolate;
+}
+.auth-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% center;
+  z-index: -2;
 }
 .auth-art {
   width: 640px;
@@ -2171,6 +2189,9 @@ dd {
   display: flex;
   flex-direction: column;
   gap: 45px;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
 }
 .auth-copy {
   margin-top: 10px;
@@ -2202,11 +2223,27 @@ dd {
   max-width: 460px;
 }
 .school-art {
-  height: 290px;
-  border-radius: 12px;
-  background: #dfe8ff;
-  position: relative;
-  overflow: hidden;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.school-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(30, 58, 138, 0.88) 0%,
+    rgba(30, 58, 138, 0.7) 45%,
+    rgba(30, 58, 138, 0.85) 100%
+  );
+}
+.school-art img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: 68% center;
 }
 .sun {
   position: absolute;
@@ -2298,26 +2335,53 @@ dd {
   font-size: 12px;
 }
 .auth-panel {
-  width: 800px;
-  padding: 40px 64px 28px;
+  width: 100%;
+  max-width: 460px;
+  background: #fff;
+  border-radius: 20px;
+  padding: 28px 40px 24px;
   display: flex;
   flex-direction: column;
+  box-shadow: 0 24px 60px rgba(8, 20, 60, 0.35);
 }
 .back-link {
-  height: 44px;
+  height: 36px;
   display: flex;
   align-items: center;
   gap: 8px;
   color: #1e3a8a;
   font-size: 13px;
   font-weight: 600;
+  align-self: flex-start;
 }
-.auth-form {
-  width: 424px;
-  margin: 55px auto 0;
+.auth-brand {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 22px;
+  text-align: center;
+}
+.auth-brand img {
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+}
+.auth-brand b {
+  display: block;
+  font-size: 16px;
+  line-height: 1.3;
+}
+.auth-brand small {
+  display: block;
+  font-size: 13px;
+  color: #64748b;
+}
+.auth-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
 }
 .auth-heading {
   display: flex;
@@ -2370,9 +2434,10 @@ dd {
   font-size: 13px;
 }
 .copyright {
-  margin-top: auto;
+  margin-top: 22px;
   color: #64748b;
   font-size: 11px;
+  text-align: center;
 }
 .center {
   text-align: center;
